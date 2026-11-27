@@ -158,6 +158,114 @@ check('rank: Rookie at 0 deliveries, Sky Runner at 1, Ember Ace at 2+',
   check('rank: score breakdown names the rank', C.scoreBreakdown(s).includes('Sky Runner'));
 }
 
+// --- v3: Ember Gale ---
+check('gale: inactive at start, first gust in 40s, blows 10s, every 40s',
+  C.galeActive(S()) === false && S().gale.nextIn === 40 &&
+  C.GALE.firstIn === 40 && C.GALE.duration === 10 && C.GALE.cooldown === 40);
+check('gale: activates after countdown', (() => {
+  const s = S(); s.gale.nextIn = 0.01;
+  C.update(s, {}, 0.016);
+  return s.gale.active === true && s.gale.timer > 0;
+})());
+check('gale: ends after its duration and schedules the next one', (() => {
+  const s = S(); s.gale.active = true; s.gale.timer = 0.01; s.gale.nextIn = 0;
+  C.update(s, {}, 0.016);
+  return s.gale.active === false && s.gale.nextIn === C.GALE.cooldown;
+})());
+check('gale: pushes the plane sideways vs calm air', (() => {
+  const run = (galeOn) => {
+    const s = S();
+    s.plane.x = 0; s.plane.z = 0; s.plane.y = 200; s.plane.heading = 0;
+    s.plane.throttle = 0.55; s.plane.speed = 42;
+    s.gale.active = galeOn; s.gale.timer = 5;
+    for (let i = 0; i < 60; i++) C.update(s, {}, 0.016);
+    return { x: s.plane.x, z: s.plane.z };
+  };
+  const calm = run(false), gust = run(true);
+  // Same wind, same heading — the gale's lateral push must show up.
+  return (gust.x - calm.x) > 8 && (gust.z - calm.z) > 4;
+})());
+
+// --- v3: Beacon Spire ---
+check('beacon: beam angle advances with time, one sweep per 12s',
+  C.beaconAngleAt(0) === 0 && approx(C.beaconAngleAt(6), Math.PI, 0.001) &&
+  approx(C.beaconAngleAt(12), 0, 0.001) && C.BEACON.period === 12 &&
+  C.BEACON.bonus === 25);
+check('beacon: flying through the beam scores +25 once per sweep', (() => {
+  const s = S();
+  // Beam angle pi/2 points along +x; park the plane on that bearing.
+  s.time = 3.0; // angle = 3 * 2pi / 12 = pi/2
+  s.plane.x = 200; s.plane.z = 0; s.plane.y = 200;
+  s.plane.heading = 0; s.plane.throttle = 0.55;
+  C.update(s, {}, 0.016);
+  const first = s.score;
+  C.update(s, {}, 0.016);
+  const second = s.score;
+  return first === 25 && second === 25;
+})());
+check('beacon: bonus fires again on the next sweep', (() => {
+  const s = S();
+  s.time = 3.0;
+  s.plane.x = 200; s.plane.z = 0; s.plane.y = 200;
+  C.update(s, {}, 0.016);
+  s.time = 15.0; // next sweep, same bearing (angle pi/2 again)
+  s.plane.x = 200; s.plane.z = 0; s.plane.y = 200;
+  C.update(s, {}, 0.016);
+  return s.score === 50;
+})());
+check('beacon: plane off the beam scores nothing', (() => {
+  const s = S();
+  s.time = 3.0; // beam points +x, plane sits on -x
+  s.plane.x = -200; s.plane.z = 0; s.plane.y = 200;
+  C.update(s, {}, 0.016);
+  return s.score === 0;
+})());
+
+// --- v3: Delivery Streak ---
+check('streak: multiplier x1 -> x2 -> x3 with consecutive deliveries',
+  C.streakMult({ streak: 0 }) === 1 && C.streakMult({ streak: 1 }) === 1 &&
+  C.streakMult({ streak: 2 }) === 2 && C.streakMult({ streak: 3 }) === 3 &&
+  C.streakMult({ streak: 9 }) === 3);
+{
+  const s = S();
+  const drop = (idx) => {
+    const c = C.CONTRACTS[idx];
+    s.plane.x = c.drop.x; s.plane.z = c.drop.z;
+    s.plane.y = C.terrainHeight(c.drop.x, c.drop.z) + 40;
+    C.update(s, { drop: true }, 0.016);
+  };
+  drop(0);
+  check('streak: 1st delivery pays x1 (250) and popup names the streak',
+    s.score === 250 && s.streak === 1 && s.message.includes('STREAK x1'));
+  drop(1);
+  check('streak: 2nd delivery pays x2 (500 x 2 = 1000)',
+    s.score === 1250 && s.streak === 2 && s.message.includes('STREAK x2'));
+  drop(2);
+  check('streak: 3rd delivery pays x3 (900 x 3 = 2700)',
+    s.score === 3950 && s.streak === 3 && s.message.includes('STREAK x3'));
+}
+check('streak: missing a gate resets it to x1', (() => {
+  const s = S();
+  s.streak = 2;
+  const g = C.GATES[0];
+  // Brush past the gate: inside 90m but outside the 26m ring...
+  s.plane.x = g.x + 60; s.plane.y = g.y; s.plane.z = g.z;
+  C.update(s, {}, 0.016);
+  if (s.streak !== 2) return false;
+  // ...then fly away beyond 140m without ever clearing it.
+  s.plane.x = g.x + 200; s.plane.z = g.z;
+  C.update(s, {}, 0.016);
+  return s.streak === 0 && s.message.includes('streak reset');
+})());
+check('streak: flying straight through a gate keeps the streak', (() => {
+  const s = S();
+  s.streak = 2;
+  const g = C.GATES[0];
+  s.plane.x = g.x; s.plane.y = g.y; s.plane.z = g.z;
+  C.update(s, {}, 0.016);
+  return s.streak === 2 && s.gatesPassed === 1;
+})());
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed > 0) process.exit(1);
 console.log('CORE TESTS PASS');

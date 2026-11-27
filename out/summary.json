@@ -1,17 +1,22 @@
 {
   "game": "EMBER SKY COURIER",
-  "version": "v2 — Sunset Flare + Harbor Rank + speed lines",
+  "version": "v3 — Ember Gale + Beacon Spire + Delivery Streak",
   "competition": "best-flight-game-20261126-0057",
   "pilot": "Mara Vela",
   "dispatcher": "Harbor Control",
   "filesChecked": 10,
-  "screenshotsBytes": 689603,
+  "screenshotsBytes": 718468,
   "ownerWalletPresent": true,
+  "v3Features": [
+    "Ember Gale (ash-storm gust front, sideways push, every ~40s)",
+    "Beacon Spire lighthouse + rotating beam (+25 once per sweep)",
+    "Delivery Streak multiplier x1/x2/x3, reset on a missed gate"
+  ],
   "v2Features": [
     "Sunset Flare (gate points x2)",
     "Harbor Rank Rookie/Sky Runner/Ember Ace",
     "speed lines + smoother camera"
   ],
   "checksPassed": true,
-  "checkedAt": "2026-11-27T08:00:26.963Z"
+  "checkedAt": "2026-11-27T08:10:07.681Z"
 }

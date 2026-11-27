@@ -67,6 +67,14 @@ const GATES = [
 // Sunset Flare — v2 named event: a golden flare sweeping the
 // archipelago. While active, gate-combo points are DOUBLED.
 const FLARE = { firstIn: 30, duration: 18, cooldown: 45 };
+// Ember Gale — v3 named event #2: a periodic ash-storm gust front.
+// First gust ~40s in, blows ~10s, then roughly every 40s. While active
+// a fixed lateral push shoves the plane sideways (real physics effect).
+const GALE = { firstIn: 40, duration: 10, cooldown: 40, pushX: 14, pushZ: 8 };
+// Beacon Spire — v3 set-piece: a lighthouse on Ember Isle (0, 0) whose
+// warm beam sweeps the sky. Flying through the beam scores +25, at most
+// once per sweep (one full rotation).
+const BEACON = { x: 0, z: 0, height: 88, period: 12, bonus: 25, maxDist: 500 };
 // Harbor Rank — v2 progression, advances with cargo deliveries.
 const HARBOR_RANKS = [
   { name: 'Rookie', minDeliveries: 0 },
@@ -81,6 +89,29 @@ function harborRank(state) {
 }
 function flareActive(state) {
   return !!(state.flare && state.flare.active);
+}
+// v3: Ember Gale active? Beacon beam helpers + Delivery Streak multiplier.
+function galeActive(state) {
+  return !!(state.gale && state.gale.active);
+}
+function streakMult(state) {
+  // x1 after the first delivery, x2 after the second, x3 from the third on.
+  const s = state.streak || 0;
+  return s <= 1 ? 1 : s >= 3 ? 3 : 2;
+}
+function beaconAngleAt(time) {
+  return ((time * 2 * Math.PI) / BEACON.period) % (2 * Math.PI);
+}
+function beaconInBeam(state) {
+  const p = state.plane;
+  const dx = p.x - BEACON.x, dz = p.z - BEACON.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 80 || dist > BEACON.maxDist) return false;
+  if (p.y < 100 || p.y > 320) return false;
+  const toPlane = Math.atan2(dx, dz);
+  let diff = Math.abs(toPlane - state.beacon.angle);
+  if (diff > Math.PI) diff = 2 * Math.PI - diff;
+  return diff < 0.25;
 }
 
 // 3 cargo contracts, tiered: parcel -> medicine -> rescue beacon.
@@ -120,6 +151,12 @@ function createState() {
     inAsh: false,
     // v2: Sunset Flare state. First flare 30s in, lasts 18s, then every 45s.
     flare: { active: false, timer: 0, nextIn: FLARE.firstIn, sweep: -1200 },
+    // v3: Ember Gale state + Beacon Spire state + Delivery Streak.
+    // Gale: first gust 40s in, blows 10s, then every 40s.
+    gale: { active: false, timer: 0, nextIn: GALE.firstIn },
+    beacon: { angle: 0, sweep: 0, claimedSweep: -1 },
+    streak: 0,          // consecutive deliveries without missing a gate
+    gateNear: false,    // plane is close to the next gate but not through it
     message: 'Harbor Control: Mara, sunset in 5:00. Gates are lit — fly safe.',
     messageTimer: 0,
     events: [],               // human-readable log for the HUD feed
@@ -166,6 +203,43 @@ function updateFlare(state, dt) {
   }
 }
 
+// v3: Ember Gale cycle — same shape as the Flare, own timer.
+function updateGale(state, dt) {
+  const g = state.gale;
+  if (!g) return;
+  if (g.active) {
+    g.timer -= dt;
+    if (g.timer <= 0) {
+      g.active = false; g.timer = 0; g.nextIn = GALE.cooldown;
+      state.events.push('Ember Gale passed — the air steadies again.');
+    }
+  } else {
+    g.nextIn -= dt;
+    if (g.nextIn <= 0) {
+      g.active = true; g.timer = GALE.duration;
+      state.message = '🌪 EMBER GALE — HOLD YOUR LINE!';
+      state.messageTimer = 4;
+      state.events.push('EMBER GALE swept in — ash wind shoving the plane sideways!');
+    }
+  }
+}
+
+// v3: Beacon beam sweeps once per BEACON.period seconds. Flying through
+// the beam while it passes scores +25, at most once per sweep.
+function updateBeacon(state) {
+  const b = state.beacon;
+  if (!b) return;
+  b.angle = beaconAngleAt(state.time);
+  b.sweep = Math.floor(state.time / BEACON.period);
+  if (b.claimedSweep !== b.sweep && beaconInBeam(state)) {
+    b.claimedSweep = b.sweep;
+    state.score += BEACON.bonus;
+    state.message = '🔦 BEACON BONUS! Flew the Spire beam  +' + BEACON.bonus;
+    state.messageTimer = 3;
+    state.events.push(state.message);
+  }
+}
+
 function update(state, input, dt) {
   if (state.phase !== 'playing') return state;
   if (dt <= 0) return state;
@@ -176,6 +250,10 @@ function update(state, input, dt) {
 
   // --- v2: Sunset Flare cycle ---
   updateFlare(state, dt);
+
+  // --- v3: Ember Gale cycle + Beacon beam sweep ---
+  updateGale(state, dt);
+  updateBeacon(state);
 
   // --- wind & The Ash Wall ---
   state.wind = windAt(state.time);
@@ -206,6 +284,9 @@ function update(state, input, dt) {
   p.y += fy * p.speed * dt;
   p.z += (fz * p.speed + state.wind.z) * dt;
   if (state.inAsh) { p.x += 9 * dt; p.y -= 2.5 * dt; }
+  // v3: Ember Gale shoves the plane sideways while it blows — a real
+  // lateral push on top of the normal wind, so the pilot must correct.
+  if (galeActive(state)) { p.x += GALE.pushX * dt; p.z += GALE.pushZ * dt; }
   p.x = clamp(p.x, -WORLD.size / 2, WORLD.size / 2);
   p.z = clamp(p.z, -WORLD.size / 2, WORLD.size / 2);
   p.y = clamp(p.y, 12, WORLD.maxAlt);
@@ -222,7 +303,21 @@ function update(state, input, dt) {
   // --- gates ---
   if (state.nextGate < GATES.length) {
     const g = GATES[state.nextGate];
-    if (dist3(p.x, p.y, p.z, g.x, g.y, g.z) < WORLD.ringRadius) {
+    const gateDist = dist3(p.x, p.y, p.z, g.x, g.y, g.z);
+    // v3: gate miss — the plane brushed past the next gate (inside 90m
+    // but outside the ring) and then flew away (>140m). The delivery
+    // streak resets to x1. Flying straight through the ring clears it.
+    if (gateDist < 90 && gateDist >= WORLD.ringRadius) state.gateNear = true;
+    else if (state.gateNear && gateDist > 140) {
+      state.gateNear = false;
+      if (state.streak > 0) {
+        state.streak = 0;
+        state.message = 'Gate missed — delivery streak reset to x1.';
+        state.messageTimer = 3;
+        state.events.push(state.message);
+      }
+    }
+    if (gateDist < WORLD.ringRadius) {
       const flareOn = flareActive(state);
       const pts = gateScore(state.combo, flareOn);
       state.score += pts;
@@ -230,6 +325,7 @@ function update(state, input, dt) {
       state.bestCombo = Math.max(state.bestCombo, state.combo);
       state.gatesPassed += 1;
       state.nextGate += 1;
+      state.gateNear = false;
       if (g.refuel) {
         state.fuel = Math.min(WORLD.fuelMax, state.fuel + WORLD.fuelRefuel);
         state.events.push('Refuel ring! +' + WORLD.fuelRefuel + ' fuel.');
@@ -251,11 +347,18 @@ function update(state, input, dt) {
     const d = Math.sqrt((p.x - c.drop.x) ** 2 + (p.z - c.drop.z) ** 2);
     const lowEnough = p.y < terrainHeight(c.drop.x, c.drop.z) + 130;
     if (d < WORLD.dropRadius && lowEnough) {
-      state.score += c.reward;
+      // v3: Delivery Streak — each consecutive delivery (no missed gate
+      // since the last one) raises the multiplier x1 -> x2 -> x3, and the
+      // drop reward is multiplied by it. The popup shows the streak.
+      state.streak = (state.streak || 0) + 1;
+      const mult = streakMult(state);
+      const paid = c.reward * mult;
+      state.score += paid;
       state.contractsDone += 1;
       state.dropsDone += 1;
       state.contractIndex += 1;
-      state.message = 'Cargo delivered: ' + c.name + '  +' + c.reward;
+      state.message = 'Cargo delivered: ' + c.name + '  +' + paid +
+        (mult > 1 ? '  STREAK x' + mult + '!' : '  STREAK x1');
       state.messageTimer = 3.5;
       state.events.push(state.message);
       if (state.contractIndex >= CONTRACTS.length) {
@@ -274,6 +377,7 @@ function update(state, input, dt) {
   if (p.y <= ground + WORLD.crashMargin) {
     state.phase = 'crashed';
     state.combo = 0;
+    state.streak = 0; // v3: a crash also ends the delivery streak
     state.events.push('Mara clipped the terrain near ' + nearestIslandName(p.x, p.z) + '.');
     return state;
   }
@@ -333,21 +437,25 @@ function resetRun(state) {
 // One-line score breakdown for the end screen / HUD feed.
 function scoreBreakdown(state) {
   return 'Gates ' + state.gatesPassed + '/9  ·  Drops ' + state.dropsDone +
-    '/3  ·  Best combo x' + state.bestCombo + '  ·  Rank ' + harborRank(state) +
-    '  ·  Score ' + state.score;
+    '/3  ·  Best combo x' + state.bestCombo + '  ·  Streak x' + streakMult(state) +
+    '  ·  Rank ' + harborRank(state) + '  ·  Score ' + state.score;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     WORLD, ISLANDS, GATES, CONTRACTS, FLARE, HARBOR_RANKS,
+    GALE, BEACON,
     createState, update, terrainHeight, windAt, gateScore,
     headingDegrees, formatTime, activeContract, nearestIslandName, clamp,
     sunsetProgress, resetRun, scoreBreakdown, harborRank, flareActive, updateFlare,
+    galeActive, updateGale, streakMult, beaconAngleAt, beaconInBeam, updateBeacon,
   };
 }
 if (typeof window !== 'undefined') window.EmberCore = {
   WORLD, ISLANDS, GATES, CONTRACTS, FLARE, HARBOR_RANKS,
+  GALE, BEACON,
   createState, update, terrainHeight, windAt, gateScore,
   headingDegrees, formatTime, activeContract, nearestIslandName, clamp,
   sunsetProgress, resetRun, scoreBreakdown, harborRank, flareActive, updateFlare,
+  galeActive, updateGale, streakMult, beaconAngleAt, beaconInBeam, updateBeacon,
 };

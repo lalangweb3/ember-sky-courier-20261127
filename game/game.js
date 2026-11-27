@@ -15,6 +15,7 @@
 
   let state = C.createState();
   let particles = [];
+  let emberSeed = 0; // v3: Gale ember scatter counter (see frame loop)
   let clouds = [];
   for (let i = 0; i < 26; i++) {
     clouds.push({
@@ -26,11 +27,19 @@
   }
 
   // ---- shot presets (deterministic states for screenshots) ----
+  // v3: each shot shows a v3 element — Beacon beam on the title, the
+  // Ember Gale blowing mid-flight, the Delivery Streak on the drop shot,
+  // Gale ember particles at sunset.
   function applyShot() {
     if (shot === 'title') {
       state.phase = 'title';
-      state.plane.x = 0; state.plane.y = 215; state.plane.z = 520;
+      // v3: offset the camera (plane x=350) so the Beacon Spire on Ember
+      // Isle projects left-of-centre, clear of the title text, with its
+      // beam sweeping horizontally across the lower frame.
+      state.plane.x = 350; state.plane.y = 215; state.plane.z = 520;
       state.plane.heading = Math.PI; state.plane.speed = 40;
+      state.beacon.angle = 1.57; // beam due +x, square to the camera
+      state.gale.active = false; state.gale.nextIn = 12;
     } else if (shot === 'mid') {
       state.phase = 'playing';
       state.plane.x = 280; state.plane.y = 250; state.plane.z = -300;
@@ -41,7 +50,10 @@
       state.timeLeft = 212; state.time = 88;
       // v2: Sunset Flare LIVE in the action shot — golden sweep + x2 banner.
       state.flare.active = true; state.flare.timer = 12; state.flare.sweep = 280;
-      state.message = '☀ SUNSET FLARE! Gate 2/9 cleared! +400  COMBO x2  FLARE x2';
+      // v3: Ember Gale ALSO blowing — amber wash + warning banner.
+      state.gale.active = true; state.gale.timer = 6;
+      state.beacon.angle = 2.0;
+      state.message = '🌪 EMBER GALE — HOLD YOUR LINE!  Gate 2/9 cleared! +400  COMBO x2  FLARE x2';
       state.messageTimer = 9;
     } else if (shot === 'drop') {
       state.phase = 'playing';
@@ -54,7 +66,10 @@
       state.timeLeft = 148; state.time = 152;
       // v2: 1 delivery = Sky Runner rank, visible in the HUD.
       state.flare.active = false; state.flare.nextIn = 9;
-      state.message = 'Cargo delivered: Parcel — Ember Isle  +250  ★ SKY RUNNER!';
+      // v3: streak x2 after back-to-back deliveries — big in the HUD.
+      state.streak = 2;
+      state.beacon.angle = 0.7;
+      state.message = 'Cargo delivered: Parcel — Ember Isle  +250  STREAK x2  ★ SKY RUNNER!';
       state.messageTimer = 9;
     } else if (shot === 'end') {
       state.phase = 'sunset';
@@ -66,6 +81,10 @@
       state.fuel = 22; state.timeLeft = 0; state.time = 300;
       // v2: 2 deliveries = Ember Ace, the top Harbor Rank.
       state.events.push('The sun set over the archipelago. Score kept: 2140. Rank: Ember Ace.');
+      // v3: Gale blowing at sunset + streak x2 kept on the end screen.
+      state.gale.active = true; state.gale.timer = 5;
+      state.streak = 2;
+      state.beacon.angle = 0.6;
       state.message = 'The sun set over the archipelago. Score kept: 2140.';
     }
   }
@@ -278,6 +297,76 @@
     pushTri([w.x, 0, half], [w.x, 420, half], [w.x, 420, -half], col);
   }
 
+  // v3: Beacon Spire — a tall lighthouse on Ember Isle (the central
+  // island) with a rotating warm-gold beam sweeping the sky. The tower
+  // is solid flat-shaded triangles; the beam is two translucent gold
+  // quads (wide wash + bright core) plus a glowing lamp dot, so it reads
+  // from the title screen and from the air. No gradients — flat fills
+  // only, to keep screenshot PNGs small.
+  function buildBeaconSpire() {
+    const h = C.terrainHeight(0, 0);
+    const bx = 0, bz = 0, top = h + 88;
+    const bw = 15, tw = 7; // base / top half-width
+    const stone = '#8a6f5c', dark = '#5d4636', lampCol = '#ffd23e';
+    // Four tapered faces (two tris each).
+    const b = [[-bw, -bw], [bw, -bw], [bw, bw], [-bw, bw]];
+    const t = [[-tw, -tw], [tw, -tw], [tw, tw], [-tw, tw]];
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      const col = i % 2 === 0 ? stone : dark;
+      pushTri([bx + b[i][0], h, bz + b[i][1]], [bx + b[j][0], h, bz + b[j][1]],
+        [bx + t[j][0], top, bz + t[j][1]], col);
+      pushTri([bx + b[i][0], h, bz + b[i][1]], [bx + t[j][0], top, bz + t[j][1]],
+        [bx + t[i][0], top, bz + t[i][1]], col);
+    }
+    // Lamp room + cap.
+    pushTri([bx - tw, top, bz - tw], [bx + tw, top, bz - tw], [bx + tw, top + 10, bz - tw], lampCol);
+    pushTri([bx - tw, top, bz - tw], [bx + tw, top + 10, bz - tw], [bx - tw, top + 10, bz - tw], lampCol);
+    pushTri([bx - tw, top, bz + tw], [bx + tw, top, bz + tw], [bx + tw, top + 10, bz + tw], lampCol);
+    pushTri([bx - tw, top, bz + tw], [bx + tw, top + 10, bz + tw], [bx - tw, top + 10, bz + tw], lampCol);
+    pushTri([bx - tw, top + 10, bz - tw], [bx + tw, top + 10, bz - tw], [bx, top + 18, bz], '#3d332c');
+    pushTri([bx - tw, top + 10, bz + tw], [bx, top + 18, bz], [bx + tw, top + 10, bz + tw], '#3d332c');
+    // Rotating beam: from the lamp, along the sweep angle, ~520m long.
+    const a = state.beacon.angle;
+    const dx = Math.sin(a), dz = Math.cos(a);
+    const lx = bx, ly = top + 5, lz = bz;
+    const L = 520, wFar = 60, wNear = 5;
+    // Perpendicular in the horizontal plane.
+    const px = dz, pz = -dx;
+    // Wide wash — a tall VERTICAL ribbon (top edge flares up, bottom
+    // edge down) so the beam reads as a sweeping wall of light from the
+    // side, not a hairline: a horizontal ribbon is nearly invisible
+    // edge-on from the chase camera.
+    pushTri([lx + px * wNear, ly + 12, lz + pz * wNear],
+      [lx + dx * L + px * wFar, ly + 52, lz + dz * L + pz * wFar],
+      [lx + dx * L - px * wFar, ly + 52, lz + dz * L - pz * wFar], 'rgba(255,210,62,0.34)');
+    pushTri([lx + px * wNear, ly + 12, lz + pz * wNear],
+      [lx + dx * L - px * wFar, ly + 52, lz + dz * L - pz * wFar],
+      [lx + dx * L - px * wFar, ly - 52, lz + dz * L - pz * wFar], 'rgba(255,210,62,0.34)');
+    pushTri([lx + px * wNear, ly + 12, lz + pz * wNear],
+      [lx + dx * L - px * wFar, ly - 52, lz + dz * L - pz * wFar],
+      [lx - px * wNear, ly - 12, lz - pz * wNear], 'rgba(255,210,62,0.34)');
+    // Bright narrow core — a shorter vertical ribbon down the middle.
+    pushTri([lx, ly + 6, lz],
+      [lx + dx * L + px * 16, ly + 18, lz + dz * L + pz * 16],
+      [lx + dx * L - px * 16, ly + 18, lz + dz * L - pz * 16], 'rgba(255,236,170,0.65)');
+    pushTri([lx, ly + 6, lz],
+      [lx + dx * L - px * 16, ly + 18, lz + dz * L - pz * 16],
+      [lx + dx * L - px * 16, ly - 18, lz + dz * L - pz * 16], 'rgba(255,236,170,0.65)');
+    pushTri([lx, ly + 6, lz],
+      [lx + dx * L - px * 16, ly - 18, lz + dz * L - pz * 16],
+      [lx, ly - 6, lz], 'rgba(255,236,170,0.65)');
+    // Lamp glow dot on screen.
+    const lp = project(lx, ly, lz);
+    if (lp) {
+      ctx.save(); ctx.fillStyle = '#ffe98a'; ctx.globalAlpha = 0.95;
+      ctx.beginPath(); ctx.arc(lp.x, lp.y, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.4;
+      ctx.beginPath(); ctx.arc(lp.x, lp.y, 16, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
   // Low-poly courier plane, built from triangles in local space.
   function buildPlane() {
     const p = state.plane;
@@ -345,6 +434,16 @@
       ctx.fillStyle = '#ffe98a'; ctx.beginPath(); ctx.arc(sunX, sunY, 52, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = 'rgba(255,210,62,0.5)'; ctx.beginPath(); ctx.arc(sunX, sunY, 78, 0, Math.PI * 2); ctx.fill();
     }
+    // v3: Ember Gale sky — flat dark-amber wash + a solid sweep band
+    // drifting across the frame as the gust front passes. Flat fills
+    // only (no gradients) so screenshots stay under the 256 KiB budget.
+    if (C.galeActive(state)) {
+      ctx.fillStyle = 'rgba(96,48,16,0.30)'; ctx.fillRect(0, 0, W, H);
+      const frac = 1 - state.gale.timer / 10;
+      const bandX = W * frac;
+      ctx.fillStyle = 'rgba(255,140,50,0.30)'; ctx.fillRect(bandX - 260, 0, 260, H);
+      ctx.fillStyle = 'rgba(255,190,90,0.45)'; ctx.fillRect(bandX - 40, 0, 40, H);
+    }
   }
 
   // v2: wind streaks / speed lines at high speed — short white-gold
@@ -386,7 +485,8 @@
       if (!pr) continue;
       ctx.save(); ctx.globalAlpha = Math.max(0, pt.life) * 0.55;
       ctx.fillStyle = pt.color;
-      ctx.beginPath(); ctx.arc(pr.x, pr.y, Math.max(1, 2.2 * FOCAL / pr.d / 8), 0, Math.PI * 2); ctx.fill();
+      // v3: Gale embers draw bigger (pt.r) so the ash storm reads clearly.
+      ctx.beginPath(); ctx.arc(pr.x, pr.y, pt.r || Math.max(1, 2.2 * FOCAL / pr.d / 8), 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
   }
@@ -415,6 +515,8 @@
     el('hud-time').className = state.timeLeft < 60 ? 'warn' : '';
     el('hud-score').textContent = String(state.score);
     el('hud-combo').textContent = state.combo > 1 ? 'COMBO x' + state.combo : '';
+    // v3: Delivery Streak — big multiplier next to the score.
+    el('hud-streak').textContent = 'STREAK x' + C.streakMult(state);
     // v2: Harbor Rank + Sunset Flare banner.
     const rank = C.harborRank(state);
     el('hud-rank').textContent = rank;
@@ -427,13 +529,23 @@
       if (flareOn) banner.textContent = '☀ SUNSET FLARE — GATE POINTS x2!  ' +
         Math.ceil(state.flare.timer) + 's ☀';
     }
+    // v3: Ember Gale banner — amber warning under the flare banner.
+    const galeOn = C.galeActive(state);
+    const gbanner = el('gale-banner');
+    if (gbanner) {
+      gbanner.classList.toggle('hidden', !galeOn || state.phase === 'title');
+      if (galeOn) gbanner.textContent = '🌪 EMBER GALE — HOLD YOUR LINE!  ' +
+        Math.ceil(state.gale.timer) + 's 🌪';
+    }
     el('hud-wind').textContent = 'Wind ' + Math.round(Math.hypot(state.wind.x, state.wind.z) * 1.94) + ' kt' +
-      (state.inAsh ? '  ⚠ ASH WALL!' : '') + (flareOn ? '  ☀ FLARE x2' : '');
+      (state.inAsh ? '  ⚠ ASH WALL!' : '') + (flareOn ? '  ☀ FLARE x2' : '') +
+      (galeOn ? '  🌪 GALE!' : '');
     el('hud-gates').textContent = state.gatesPassed + '/9 gates';
     const c = C.activeContract(state);
     el('hud-contract').textContent = c ? '▸ ' + c.name + ' → ' + c.label : 'All contracts delivered!';
     el('hud-wind').textContent = 'Wind ' + Math.round(Math.hypot(state.wind.x, state.wind.z) * 1.94) + ' kt' +
-      (state.inAsh ? '  ⚠ ASH WALL!' : '') + (C.flareActive(state) ? '  ☀ FLARE x2' : '');
+      (state.inAsh ? '  ⚠ ASH WALL!' : '') + (C.flareActive(state) ? '  ☀ FLARE x2' : '') +
+      (C.galeActive(state) ? '  🌪 GALE!' : '');
     el('hud-wind').className = state.inAsh ? 'warn' : '';
     el('hud-msg').textContent = state.message;
     el('hud-sunset').style.width = (C.sunsetProgress(state) * 100) + '%';
@@ -502,11 +614,33 @@
       if (particles[i].life <= 0) particles.splice(i, 1);
     }
     if (particles.length > 220) particles.splice(0, particles.length - 220);
+    // v3: Ember Gale ember/ash particles — dense drifting embers around
+    // the plane while the gust front blows, in every phase (so the
+    // sunset shot shows them too). Scatter uses a frame counter (golden
+    // ratio steps), NOT state.time — the clock is frozen on end screens,
+    // so time-based scatter would pile every ember onto 7 fixed spots.
+    if (C.galeActive(state)) {
+      const p = state.plane;
+      const cols = ['#ff8c42', '#ffb347', '#d2691e', '#ff6b35'];
+      for (let k = 0; k < 7; k++) {
+        emberSeed++;
+        const s = (emberSeed * 0.6180339887) % 1;
+        const s2 = (emberSeed * 0.7548776662) % 1;
+        const s3 = (emberSeed * 0.5698402909) % 1;
+        particles.push({
+          x: p.x + (s - 0.5) * 320,
+          y: p.y + (s2 - 0.5) * 120,
+          z: p.z + (s3 - 0.5) * 320,
+          life: 1.0, color: cols[k % cols.length], r: 4,
+        });
+      }
+    }
     updateCamera();
     drawSky();
     buildSea();
     buildTerrain();
     buildAshWall();
+    buildBeaconSpire(); // v3: lighthouse + rotating beam, every frame
     buildDropStrips();
     drawTris();
     drawClouds();

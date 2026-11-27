@@ -6,6 +6,12 @@
 
 A 3D courier flight game over a volcanic archipelago at sunset. Pilot **Mara Vela** flies for **Harbor Control**: thread 9 glowing storm gates in order, drop 3 tiers of cargo (parcel → medicine → rescue beacon) on the lit strips, refuel at the green rings, and beat the sunset — while gusty wind pushes the plane and **The Ash Wall**, a moving storm front, sweeps across the islands.
 
+## v3 — what's new
+
+- **Ember Gale (new named event #2)** — a periodic ash-storm gust front: first gust ~40s in, blows ~10s, then roughly every 40s. A dark-amber sky wash + solid sweep band + dense drifting ember particles + a full-width **🌪 EMBER GALE — HOLD YOUR LINE!** banner, and a real lateral push on the plane (it shoves you sideways, so you must correct).
+- **Beacon Spire** — a tall lighthouse on Ember Isle with a rotating warm-gold beam sweeping the sky, visible from the title screen and the air. Fly through the beam while it sweeps past for **+25 Beacon bonus**, at most once per sweep (12s rotation).
+- **Delivery Streak** — consecutive cargo drops without missing a gate build a multiplier **x1 → x2 → x3**, shown BIG in gold next to the score; drop rewards are multiplied and the popup names the streak. Brushing past a gate without clearing it (or crashing) resets it to x1.
+
 ## v2 — what's new
 
 - **Sunset Flare (new named event)** — a golden flare sweeps the archipelago (first at 30s, 18s long, then every 45s). While it is active the sky glows gold, a full-width **☀ SUNSET FLARE — GATE POINTS x2!** banner shows, and every gate pays **double** points.
