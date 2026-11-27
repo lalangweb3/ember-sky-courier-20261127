@@ -1,11 +1,17 @@
 {
   "game": "EMBER SKY COURIER",
+  "version": "v2 — Sunset Flare + Harbor Rank + speed lines",
   "competition": "best-flight-game-20261126-0057",
   "pilot": "Mara Vela",
   "dispatcher": "Harbor Control",
   "filesChecked": 10,
-  "screenshotsBytes": 801746,
+  "screenshotsBytes": 689603,
   "ownerWalletPresent": true,
+  "v2Features": [
+    "Sunset Flare (gate points x2)",
+    "Harbor Rank Rookie/Sky Runner/Ember Ace",
+    "speed lines + smoother camera"
+  ],
   "checksPassed": true,
-  "checkedAt": "2026-11-27T07:41:32.235Z"
+  "checkedAt": "2026-11-27T08:00:26.963Z"
 }

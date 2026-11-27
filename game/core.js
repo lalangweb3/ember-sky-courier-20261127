@@ -64,6 +64,25 @@ const GATES = [
   { x: 60,   y: 160, z: -880, refuel: false },  // final gate, North Vent
 ];
 
+// Sunset Flare — v2 named event: a golden flare sweeping the
+// archipelago. While active, gate-combo points are DOUBLED.
+const FLARE = { firstIn: 30, duration: 18, cooldown: 45 };
+// Harbor Rank — v2 progression, advances with cargo deliveries.
+const HARBOR_RANKS = [
+  { name: 'Rookie', minDeliveries: 0 },
+  { name: 'Sky Runner', minDeliveries: 1 },
+  { name: 'Ember Ace', minDeliveries: 2 },
+];
+function harborRank(state) {
+  const d = state.contractsDone || 0;
+  if (d >= 2) return 'Ember Ace';
+  if (d >= 1) return 'Sky Runner';
+  return 'Rookie';
+}
+function flareActive(state) {
+  return !!(state.flare && state.flare.active);
+}
+
 // 3 cargo contracts, tiered: parcel -> medicine -> rescue beacon.
 const CONTRACTS = [
   { id: 'parcel',  name: 'Parcel — Ember Isle',   tier: 1, reward: 250,
@@ -99,6 +118,8 @@ function createState() {
     wind: { x: 0, z: 0 },
     ashWall: { x: -1100, speed: 14, width: 130 }, // moves +x across the map
     inAsh: false,
+    // v2: Sunset Flare state. First flare 30s in, lasts 18s, then every 45s.
+    flare: { active: false, timer: 0, nextIn: FLARE.firstIn, sweep: -1200 },
     message: 'Harbor Control: Mara, sunset in 5:00. Gates are lit — fly safe.',
     messageTimer: 0,
     events: [],               // human-readable log for the HUD feed
@@ -118,9 +139,31 @@ function windAt(time) {
   return { x: Math.cos(a) * strength, z: Math.sin(a) * strength };
 }
 
-function gateScore(combo) {
+function gateScore(combo, flareOn) {
   // Gate chain combo: each consecutive gate multiplies the payout.
-  return 100 * (1 + combo);
+  // v2: Sunset Flare doubles gate points while active.
+  return 100 * (1 + combo) * (flareOn ? 2 : 1);
+}
+
+function updateFlare(state, dt) {
+  const f = state.flare;
+  if (!f) return;
+  if (f.active) {
+    f.timer -= dt;
+    f.sweep += (2400 / FLARE.duration) * dt;
+    if (f.timer <= 0) {
+      f.active = false; f.timer = 0; f.nextIn = FLARE.cooldown; f.sweep = -1200;
+      state.events.push('Sunset Flare faded — gate points back to normal.');
+    }
+  } else {
+    f.nextIn -= dt;
+    if (f.nextIn <= 0) {
+      f.active = true; f.timer = FLARE.duration; f.sweep = -1200;
+      state.message = '☀ SUNSET FLARE! Gate points DOUBLED for 18s!';
+      state.messageTimer = 4;
+      state.events.push('SUNSET FLARE swept in — gate points DOUBLED!');
+    }
+  }
 }
 
 function update(state, input, dt) {
@@ -130,6 +173,9 @@ function update(state, input, dt) {
   const p = state.plane;
   state.time += dt;
   state.timeLeft = Math.max(0, state.timeLeft - dt);
+
+  // --- v2: Sunset Flare cycle ---
+  updateFlare(state, dt);
 
   // --- wind & The Ash Wall ---
   state.wind = windAt(state.time);
@@ -177,7 +223,8 @@ function update(state, input, dt) {
   if (state.nextGate < GATES.length) {
     const g = GATES[state.nextGate];
     if (dist3(p.x, p.y, p.z, g.x, g.y, g.z) < WORLD.ringRadius) {
-      const pts = gateScore(state.combo);
+      const flareOn = flareActive(state);
+      const pts = gateScore(state.combo, flareOn);
       state.score += pts;
       state.combo += 1;
       state.bestCombo = Math.max(state.bestCombo, state.combo);
@@ -188,7 +235,8 @@ function update(state, input, dt) {
         state.events.push('Refuel ring! +' + WORLD.fuelRefuel + ' fuel.');
       }
       state.message = 'Gate ' + state.gatesPassed + '/9 cleared! +' + pts +
-        (state.combo > 1 ? '  COMBO x' + state.combo : '');
+        (state.combo > 1 ? '  COMBO x' + state.combo : '') +
+        (flareOn ? '  ☀ FLARE x2!' : '');
       state.messageTimer = 3;
       state.events.push(state.message);
       if (state.nextGate >= GATES.length) {
@@ -285,20 +333,21 @@ function resetRun(state) {
 // One-line score breakdown for the end screen / HUD feed.
 function scoreBreakdown(state) {
   return 'Gates ' + state.gatesPassed + '/9  ·  Drops ' + state.dropsDone +
-    '/3  ·  Best combo x' + state.bestCombo + '  ·  Score ' + state.score;
+    '/3  ·  Best combo x' + state.bestCombo + '  ·  Rank ' + harborRank(state) +
+    '  ·  Score ' + state.score;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    WORLD, ISLANDS, GATES, CONTRACTS,
+    WORLD, ISLANDS, GATES, CONTRACTS, FLARE, HARBOR_RANKS,
     createState, update, terrainHeight, windAt, gateScore,
     headingDegrees, formatTime, activeContract, nearestIslandName, clamp,
-    sunsetProgress, resetRun, scoreBreakdown,
+    sunsetProgress, resetRun, scoreBreakdown, harborRank, flareActive, updateFlare,
   };
 }
 if (typeof window !== 'undefined') window.EmberCore = {
-  WORLD, ISLANDS, GATES, CONTRACTS,
+  WORLD, ISLANDS, GATES, CONTRACTS, FLARE, HARBOR_RANKS,
   createState, update, terrainHeight, windAt, gateScore,
   headingDegrees, formatTime, activeContract, nearestIslandName, clamp,
-  sunsetProgress, resetRun, scoreBreakdown,
+  sunsetProgress, resetRun, scoreBreakdown, harborRank, flareActive, updateFlare,
 };

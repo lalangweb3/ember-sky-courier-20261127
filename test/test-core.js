@@ -117,6 +117,47 @@ check('scoreBreakdown: mentions gates and score', C.scoreBreakdown(S()).includes
   check('resetRun: fresh playing state', r.phase === 'playing' && r.score === 0 && r.fuel === 100);
 }
 
+// --- v2: Sunset Flare ---
+check('flare: inactive at start, first flare in 30s',
+  C.flareActive(S()) === false && S().flare.nextIn === 30);
+check('flare: activates after countdown and sweeps across the map', (() => {
+  const s = S(); s.flare.nextIn = 0.01;
+  C.update(s, {}, 0.016);
+  const swept = s.flare.sweep;
+  C.update(s, {}, 0.016);
+  return s.flare.active === true && s.flare.sweep > swept;
+})());
+check('flare: gate points double while active',
+  C.gateScore(1, true) === 400 && C.gateScore(1, false) === 200 && C.gateScore(0, true) === 200);
+{
+  const s = S(); s.flare.active = true; s.flare.timer = 10;
+  const g = C.GATES[0];
+  s.plane.x = g.x; s.plane.y = g.y; s.plane.z = g.z;
+  C.update(s, {}, 0.016);
+  check('flare: flying a gate during the flare scores +200 (x2)', s.score === 200 && s.message.includes('FLARE'));
+}
+check('flare: ends after its duration and schedules the next one', (() => {
+  const s = S(); s.flare.active = true; s.flare.timer = 0.01; s.flare.nextIn = 0;
+  C.update(s, {}, 0.016);
+  return s.flare.active === false && s.flare.nextIn === C.FLARE.cooldown;
+})());
+
+// --- v2: Harbor Rank ---
+check('rank: Rookie at 0 deliveries, Sky Runner at 1, Ember Ace at 2+',
+  C.harborRank(S()) === 'Rookie' &&
+  C.harborRank({ contractsDone: 1 }) === 'Sky Runner' &&
+  C.harborRank({ contractsDone: 2 }) === 'Ember Ace' &&
+  C.harborRank({ contractsDone: 3 }) === 'Ember Ace');
+{
+  const s = S();
+  const c = C.CONTRACTS[0];
+  s.plane.x = c.drop.x; s.plane.z = c.drop.z;
+  s.plane.y = C.terrainHeight(c.drop.x, c.drop.z) + 40;
+  C.update(s, { drop: true }, 0.016);
+  check('rank: first delivery promotes Rookie to Sky Runner', C.harborRank(s) === 'Sky Runner');
+  check('rank: score breakdown names the rank', C.scoreBreakdown(s).includes('Sky Runner'));
+}
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed > 0) process.exit(1);
 console.log('CORE TESTS PASS');

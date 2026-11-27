@@ -34,23 +34,27 @@
     } else if (shot === 'mid') {
       state.phase = 'playing';
       state.plane.x = 280; state.plane.y = 250; state.plane.z = -300;
-      state.plane.heading = 1.70; state.plane.speed = 70; // aimed at the green refuel gate over Cinder Peak
-      state.plane.throttle = 0.8;
+      state.plane.heading = 1.70; state.plane.speed = 78; // aimed at the green refuel gate over Cinder Peak
+      state.plane.throttle = 0.9;
       state.gatesPassed = 2; state.nextGate = 2; state.combo = 2;
       state.bestCombo = 2; state.score = 300; state.fuel = 78;
       state.timeLeft = 212; state.time = 88;
-      state.message = 'Gate 2/9 cleared! +200  COMBO x2';
+      // v2: Sunset Flare LIVE in the action shot — golden sweep + x2 banner.
+      state.flare.active = true; state.flare.timer = 12; state.flare.sweep = 280;
+      state.message = '☀ SUNSET FLARE! Gate 2/9 cleared! +400  COMBO x2  FLARE x2';
       state.messageTimer = 9;
     } else if (shot === 'drop') {
       state.phase = 'playing';
       state.plane.x = 430; state.plane.y = 150; state.plane.z = 560;
-      state.plane.heading = Math.PI * 1.05; state.plane.speed = 48;
-      state.plane.throttle = 0.5;
+      state.plane.heading = Math.PI * 1.05; state.plane.speed = 62;
+      state.plane.throttle = 0.7;
       state.gatesPassed = 4; state.nextGate = 4; state.combo = 4;
       state.bestCombo = 4; state.score = 1250; state.fuel = 61;
       state.dropsDone = 1; state.contractsDone = 1; state.contractIndex = 1;
       state.timeLeft = 148; state.time = 152;
-      state.message = 'Cargo delivered: Parcel — Ember Isle  +250';
+      // v2: 1 delivery = Sky Runner rank, visible in the HUD.
+      state.flare.active = false; state.flare.nextIn = 9;
+      state.message = 'Cargo delivered: Parcel — Ember Isle  +250  ★ SKY RUNNER!';
       state.messageTimer = 9;
     } else if (shot === 'end') {
       state.phase = 'sunset';
@@ -60,7 +64,8 @@
       state.bestCombo = 4; state.score = 2140; state.dropsDone = 2;
       state.contractsDone = 2; state.contractIndex = 2;
       state.fuel = 22; state.timeLeft = 0; state.time = 300;
-      state.events.push('The sun set over the archipelago. Score kept: 2140.');
+      // v2: 2 deliveries = Ember Ace, the top Harbor Rank.
+      state.events.push('The sun set over the archipelago. Score kept: 2140. Rank: Ember Ace.');
       state.message = 'The sun set over the archipelago. Score kept: 2140.';
     }
   }
@@ -118,15 +123,23 @@
   const FOCAL = (H / 2) / Math.tan(0.5 * 1.05); // ~60 deg vertical fov
   let cam = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, rx: 0, ry: 0, rz: 0, ux: 0, uy: 0, uz: 1 };
 
+  // v2: smoother camera — critically-damped-style follow with a
+  // speed-aware look-ahead, so fast flight feels fast but never jerky.
+  let camVel = { x: 0, y: 0, z: 0 };
   function updateCamera() {
     const p = state.plane;
     const back = 33, up = 11;
     const bx = -Math.sin(p.heading), bz = -Math.cos(p.heading);
     const tx = p.x + bx * back, tz = p.z + bz * back, ty = p.y + up;
-    // Smooth follow.
-    cam.x += (tx - cam.x) * 0.12; cam.y += (ty - cam.y) * 0.12; cam.z += (tz - cam.z) * 0.12;
-    // Look at a point ahead of the plane.
-    const lx = p.x + Math.sin(p.heading) * 60, ly = p.y + Math.sin(p.pitch) * 30, lz = p.z + Math.cos(p.heading) * 60;
+    // Exponential smoothing (k ~ 0.07/frame at 60fps) + velocity damping.
+    const k = 0.07;
+    camVel.x = camVel.x * 0.82 + (tx - cam.x) * k;
+    camVel.y = camVel.y * 0.82 + (ty - cam.y) * k;
+    camVel.z = camVel.z * 0.82 + (tz - cam.z) * k;
+    cam.x += camVel.x; cam.y += camVel.y; cam.z += camVel.z;
+    // Look further ahead as speed rises (60m at cruise, ~110m flat out).
+    const ahead = 60 + Math.max(0, p.speed - 40) * 1.1;
+    const lx = p.x + Math.sin(p.heading) * ahead, ly = p.y + Math.sin(p.pitch) * 30, lz = p.z + Math.cos(p.heading) * ahead;
     let fx = lx - cam.x, fy = ly - cam.y, fz = lz - cam.z;
     const fl = Math.hypot(fx, fy, fz); fx /= fl; fy /= fl; fz /= fl;
     // Right = forward x world-up(0,1,0); up = right x forward.
@@ -319,6 +332,41 @@
     sg.addColorStop(1, 'rgba(255,110,50,0)');
     ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sunX, sunY, 130, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.arc(sunX, sunY, 34, 0, Math.PI * 2); ctx.fill();
+    // v2: Sunset Flare sky glow — flat translucent gold washes + a
+    // bright solid sweep band. Flat fills keep the PNG screenshots
+    // small (smooth gradients balloon PNG size) while the gold flare
+    // still reads clearly at a glance.
+    if (C.flareActive(state)) {
+      ctx.fillStyle = 'rgba(255,190,70,0.22)'; ctx.fillRect(0, 0, W, H);
+      const bandX = W * ((state.flare.sweep + 1200) / 2400);
+      ctx.fillStyle = 'rgba(255,214,110,0.35)'; ctx.fillRect(bandX - 170, 0, 340, H);
+      ctx.fillStyle = 'rgba(255,236,170,0.85)'; ctx.fillRect(bandX - 45, 0, 90, H);
+      // Big golden sun disc while the flare burns.
+      ctx.fillStyle = '#ffe98a'; ctx.beginPath(); ctx.arc(sunX, sunY, 52, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,210,62,0.5)'; ctx.beginPath(); ctx.arc(sunX, sunY, 78, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // v2: wind streaks / speed lines at high speed — short white-gold
+  // streaks radiating from the screen centre, stronger the faster you fly.
+  let streakSeed = 0;
+  function drawSpeedLines() {
+    const p = state.plane;
+    if (state.phase !== 'playing' || p.speed < 55) return;
+    const strength = Math.min(1, (p.speed - 55) / 40);
+    streakSeed++;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,240,200,' + (0.55 * strength).toFixed(2) + ')';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 14; i++) {
+      const a = (i * 2.399 + streakSeed * 0.05) % (Math.PI * 2);
+      const r0 = 200 + ((i * 97 + streakSeed * 31) % 160);
+      const len = 26 + strength * 70 + (i % 3) * 14;
+      const x0 = W / 2 + Math.cos(a) * r0, y0 = H / 2 + Math.sin(a) * r0 * 0.62;
+      const x1 = W / 2 + Math.cos(a) * (r0 + len), y1 = H / 2 + Math.sin(a) * (r0 + len) * 0.62;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function drawClouds() {
@@ -367,11 +415,25 @@
     el('hud-time').className = state.timeLeft < 60 ? 'warn' : '';
     el('hud-score').textContent = String(state.score);
     el('hud-combo').textContent = state.combo > 1 ? 'COMBO x' + state.combo : '';
+    // v2: Harbor Rank + Sunset Flare banner.
+    const rank = C.harborRank(state);
+    el('hud-rank').textContent = rank;
+    el('hud-rank-next').textContent = rank === 'Rookie' ? '1 delivery to Sky Runner'
+      : rank === 'Sky Runner' ? '1 more delivery to Ember Ace' : '★ TOP RANK ★';
+    const flareOn = C.flareActive(state);
+    const banner = el('flare-banner');
+    if (banner) {
+      banner.classList.toggle('hidden', !flareOn || state.phase !== 'playing');
+      if (flareOn) banner.textContent = '☀ SUNSET FLARE — GATE POINTS x2!  ' +
+        Math.ceil(state.flare.timer) + 's ☀';
+    }
+    el('hud-wind').textContent = 'Wind ' + Math.round(Math.hypot(state.wind.x, state.wind.z) * 1.94) + ' kt' +
+      (state.inAsh ? '  ⚠ ASH WALL!' : '') + (flareOn ? '  ☀ FLARE x2' : '');
     el('hud-gates').textContent = state.gatesPassed + '/9 gates';
     const c = C.activeContract(state);
     el('hud-contract').textContent = c ? '▸ ' + c.name + ' → ' + c.label : 'All contracts delivered!';
     el('hud-wind').textContent = 'Wind ' + Math.round(Math.hypot(state.wind.x, state.wind.z) * 1.94) + ' kt' +
-      (state.inAsh ? '  ⚠ ASH WALL!' : '');
+      (state.inAsh ? '  ⚠ ASH WALL!' : '') + (C.flareActive(state) ? '  ☀ FLARE x2' : '');
     el('hud-wind').className = state.inAsh ? 'warn' : '';
     el('hud-msg').textContent = state.message;
     el('hud-sunset').style.width = (C.sunsetProgress(state) * 100) + '%';
@@ -451,6 +513,7 @@
     buildGates();
     buildPlane();
     drawParticles();
+    drawSpeedLines();
     // Ash-wall vignette warning.
     if (state.inAsh && state.phase === 'playing') {
       ctx.save(); ctx.strokeStyle = 'rgba(255,90,40,0.85)'; ctx.lineWidth = 10;

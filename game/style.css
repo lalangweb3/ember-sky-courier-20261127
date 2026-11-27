@@ -13,9 +13,23 @@ html, body { height: 100%; background: #160a12; overflow: hidden;
 .hud-box .lbl { display: block; font-size: 12px; letter-spacing: 2px; color: #ffd23e; }
 .hud-box span:last-child, .hud-box #hud-alt, .hud-box #hud-spd, .hud-box #hud-hdg,
 .hud-box #hud-fuel, .hud-box #hud-time, .hud-box #hud-score {
-  font-size: 26px; font-weight: 800; line-height: 1.1; }
-.hud-box.score { border-color: #ff7a3c; min-width: 150px; }
-#hud-combo { display: block; font-size: 16px; color: #7fe3ff; font-weight: 800; }
+  font-size: 32px; font-weight: 900; line-height: 1.1; }
+.hud-box .lbl { font-size: 14px; }
+.hud-box.score { border-color: #ff7a3c; min-width: 170px; }
+.hud-box.score #hud-score { font-size: 36px; }
+#hud-combo { display: block; font-size: 20px; color: #7fe3ff; font-weight: 800; }
+/* v2: Harbor Rank — big, gold, impossible to miss in a screenshot. */
+.hud-box.rank { border-color: #ffd23e; min-width: 190px; background: rgba(60,32,0,.82); }
+.hud-box.rank #hud-rank { font-size: 30px; font-weight: 900; color: #ffd23e; }
+#hud-rank-next { display: block; font-size: 14px; color: #ffe9c4; font-weight: 700; }
+/* v2: Sunset Flare banner — full-width gold pulse under the top HUD. */
+#flare-banner { margin: 0 14px; padding: 10px 18px; text-align: center;
+  font-size: 26px; font-weight: 900; letter-spacing: 2px; color: #1a0a10;
+  background: linear-gradient(90deg, #ffd23e, #ff9a3c, #ffd23e);
+  border: 3px solid #fff3c4; border-radius: 12px;
+  box-shadow: 0 0 28px rgba(255,210,62,.9); animation: flarepulse 0.9s infinite alternate; }
+#flare-banner.hidden { display: none; }
+@keyframes flarepulse { from { transform: scale(1); } to { transform: scale(1.02); } }
 .hud-row.mid { justify-content: center; gap: 26px; padding-top: 0; }
 .hud-row.mid div { background: rgba(20,8,16,.66); border-radius: 8px;
   padding: 6px 14px; font-size: 19px; font-weight: 700; }

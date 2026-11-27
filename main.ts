@@ -101,12 +101,14 @@ function main(): void {
   );
   const summary = {
     game: 'EMBER SKY COURIER',
+    version: 'v2 — Sunset Flare + Harbor Rank + speed lines',
     competition: 'best-flight-game-20261126-0057',
     pilot: 'Mara Vela',
     dispatcher: 'Harbor Control',
     filesChecked: files.length,
     screenshotsBytes: shotBytes,
     ownerWalletPresent: typeof owner.wallet === 'string' && owner.wallet.length > 0,
+    v2Features: ['Sunset Flare (gate points x2)', 'Harbor Rank Rookie/Sky Runner/Ember Ace', 'speed lines + smoother camera'],
     checksPassed: failed === 0,
     checkedAt: new Date().toISOString(),
   };

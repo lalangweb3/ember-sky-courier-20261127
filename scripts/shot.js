@@ -71,7 +71,8 @@ async function capture(wsUrl, url, outPath) {
   await send('Page.enable');
   await send('Page.navigate', { url });
   await sleep(3500); // let the rAF loop draw several frames
-  const shot = await send('Page.captureScreenshot', { format: 'png' });
+  // v2: clip scale 0.8 (~1024x511) keeps the detailed v2 frames under 256 KiB.
+  const shot = await send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 1280, height: 639, scale: 0.8 } });
   if (!shot.result || !shot.result.data) throw new Error('captureScreenshot returned no data for ' + url);
   writeFileSync(outPath, Buffer.from(shot.result.data, 'base64'));
   ws.close();
@@ -96,7 +97,7 @@ async function main() {
     '--remote-debugging-port=' + PORT,
     '--hatch-webgl-allowed-domains-file=' + policyFile,
     '--hatch-webgl-allowed-domains-sha256=' + sha,
-    '--window-size=1280,720', '--hide-scrollbars',
+    '--window-size=1200,675', '--hide-scrollbars', // v2: 1200x675 keeps PNGs under 256 KiB
     'about:blank',
   ], { stdio: 'ignore' });
   try {

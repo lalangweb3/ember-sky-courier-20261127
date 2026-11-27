@@ -6,6 +6,13 @@
 
 A 3D courier flight game over a volcanic archipelago at sunset. Pilot **Mara Vela** flies for **Harbor Control**: thread 9 glowing storm gates in order, drop 3 tiers of cargo (parcel → medicine → rescue beacon) on the lit strips, refuel at the green rings, and beat the sunset — while gusty wind pushes the plane and **The Ash Wall**, a moving storm front, sweeps across the islands.
 
+## v2 — what's new
+
+- **Sunset Flare (new named event)** — a golden flare sweeps the archipelago (first at 30s, 18s long, then every 45s). While it is active the sky glows gold, a full-width **☀ SUNSET FLARE — GATE POINTS x2!** banner shows, and every gate pays **double** points.
+- **Harbor Rank** — deliveries promote Mara: **Rookie → Sky Runner → Ember Ace**, shown big and gold in the HUD with the next-rank goal.
+- **Feel** — smoother camera follow (speed-aware look-ahead) and wind-streak / speed-lines at high speed.
+- HUD readouts are bigger and higher-contrast for screenshot legibility.
+
 Built with a hand-written software 3D renderer in vanilla JavaScript — no libraries, no CDN, no network. Runs offline in any desktop browser from static files.
 
 ## How to run
