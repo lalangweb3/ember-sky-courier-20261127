@@ -43,6 +43,10 @@
       // v4: Ember Whale mid-breach across the sky behind the title —
       // the showpiece: golden body, ember trail, wake-ring visible.
       state.whale.active = true; state.whale.timer = 6; state.whale.arc = 0.45;
+      // v5: the Golden Hour Finale corridor glints on the title — 5
+      // golden gates in a line toward the sunset, volcano erupting.
+      state.finale.active = true; state.finale.eruption = 1;
+      state.finale.goldenPassed = 0; state.finale.nextGolden = 0;
     } else if (shot === 'mid') {
       state.phase = 'playing';
       state.plane.x = 280; state.plane.y = 250; state.plane.z = -300;
@@ -59,7 +63,12 @@
       // v4: Ember Whale ALSO breaching + 2 shards already collected.
       state.whale.active = true; state.whale.timer = 7; state.whale.arc = 0.55;
       state.shards[0] = true; state.shards[1] = true;
-      state.message = '🌪 EMBER GALE — HOLD YOUR LINE!  🐋 EMBER WHALE — FLY THE WAKE!  Gate 2/9 cleared! +400  COMBO x2  FLARE x2';
+      // v5: Golden Hour Finale LIVE mid-flight — eruption + ember rain,
+      // 1 golden gate already flown, banner up, sun dipping.
+      state.finale.active = true; state.finale.eruption = 1;
+      state.finale.goldenPassed = 1; state.finale.nextGolden = 1;
+      state.counters.flareGates = 2; state.counters.beaconBonuses = 1;
+      state.message = '🌅 THE FINAL DELIVERY — FLY THE GOLDEN GATES!  🌋 VOLCANO ERUPTING  🐋 EMBER WHALE — FLY THE WAKE!  Gate 2/9 cleared! +400  COMBO x2  FLARE x2';
       state.messageTimer = 9;
     } else if (shot === 'drop') {
       state.phase = 'playing';
@@ -99,7 +108,18 @@
       state.whale.active = true; state.whale.timer = 5; state.whale.arc = 0.6;
       for (let i = 0; i < 10; i++) state.shards[i] = true;
       state.events.push('★ EMBER MASTER — all 10 Ember Shards collected!');
-      state.message = 'The sun set over the archipelago. Score kept: 2140. ★ EMBER MASTER!';
+      // v5: SUNSET LEGEND — all 5 drops, all 5 Golden Gates, finale
+      // complete. The Courier's Log tallies the whole run on the end
+      // screen (see updateHUD: it fills #courier-log from C.courierLog).
+      state.dropsDone = 5; state.contractsDone = 5; state.contractIndex = 5;
+      state.score = 4865; state.bestStreak = 3;
+      state.finale.active = false; state.finale.done = true;
+      state.finale.goldenPassed = 5; state.finale.nextGolden = 5;
+      state.finale.eruption = 42;
+      state.counters = { flareGates: 3, beaconBonuses: 2, galesSurvived: 2, whaleBlessings: 1 };
+      state.events.push('🌅 SUNSET LEGEND! All 5 Golden Gates flown!');
+      state.events.push('Courier\'s Log — Gates 7/9 · Drops 5/5 · Golden Gates 5/5 · Shards 10/10 · Rank Sunset Legend.');
+      state.message = 'The sun set over the archipelago. Score kept: 4865. 🌅 SUNSET LEGEND!';
     }
   }
   applyShot();
@@ -470,6 +490,61 @@
     }
   }
 
+  // v5: Golden Gates — the finale corridor. Passed gates vanish; the
+  // next gate burns gold with a bright halo and a +payout label; later
+  // gates glow dim amber in the distance. Flat fills only, PNG-friendly.
+  function buildGoldenGates() {
+    if (!state.finale || (!state.finale.active && !state.finale.done)) return;
+    for (let i = 0; i < C.GOLDEN_GATES.length; i++) {
+      if (i < state.finale.nextGolden) continue;
+      const g = C.GOLDEN_GATES[i];
+      const next = i === state.finale.nextGolden;
+      const col = next ? '#ffd23e' : '#c98a2e';
+      const R = 30;
+      const pc = project(g.x, g.y, g.z);
+      if (!pc) continue;
+      const rPx = Math.max(6, (R * FOCAL) / pc.d);
+      ctx.save();
+      ctx.strokeStyle = col; ctx.globalAlpha = next ? 0.98 : 0.5;
+      ctx.lineWidth = next ? 9 : 4;
+      ctx.beginPath(); ctx.arc(pc.x, pc.y, rPx, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = next ? 0.3 : 0.1;
+      ctx.lineWidth = next ? 22 : 10;
+      ctx.beginPath(); ctx.arc(pc.x, pc.y, rPx, 0, Math.PI * 2); ctx.stroke();
+      if (next) {
+        ctx.globalAlpha = 0.95; ctx.fillStyle = '#fff3c4';
+        ctx.font = 'bold ' + Math.max(14, Math.round(rPx * 0.5)) + 'px sans-serif';
+        ctx.textAlign = 'center';
+        const mult = C.streakMult(state);
+        ctx.fillText('🌅 GOLD +' + C.goldenGateScore(i, mult), pc.x, pc.y - rPx - 12);
+      }
+      ctx.restore();
+    }
+  }
+
+  // v5: Ember rain — falling gold/orange embers from the erupting
+  // volcano while the finale is live. Spawned in the frame loop from a
+  // frame counter (same trick as the Gale scatter) so end screens, where
+  // the clock is frozen, still rain instead of piling on fixed spots.
+  let emberRainSeed = 0;
+  function spawnEmberRain() {
+    if (!state.finale || !state.finale.active) return;
+    const p = state.plane;
+    const cols = ['#ffd23e', '#ff8c42', '#ff6b35', '#ffb347'];
+    for (let k = 0; k < 6; k++) {
+      emberRainSeed++;
+      const s = (emberRainSeed * 0.6180339887) % 1;
+      const s2 = (emberRainSeed * 0.7548776662) % 1;
+      const s3 = (emberRainSeed * 0.5698402909) % 1;
+      particles.push({
+        x: p.x + (s - 0.5) * 420,
+        y: p.y + 60 + s2 * 140,
+        z: p.z + (s3 - 0.5) * 420,
+        life: 1.0, color: cols[k % cols.length], r: 5, fall: true,
+      });
+    }
+  }
+
   // Low-poly courier plane, built from triangles in local space.
   function buildPlane() {
     const p = state.plane;
@@ -517,7 +592,16 @@
     }
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     // Sun: low on the horizon, sinking as the timer runs out.
-    const sunY = H * (0.42 + prog * 0.22), sunX = W * 0.68;
+    // v5: during the Golden Hour Finale the sun visibly dips lower
+    // (finale.eruption grows) and the sky pulses orange.
+    const finaleOn = C.finaleActive(state) || C.sunsetLegend(state);
+    const sunDip = finaleOn ? Math.min(0.16, (state.finale.eruption || 0) * 0.004 + 0.06) : 0;
+    const sunY = H * (0.42 + prog * 0.22 + sunDip), sunX = W * 0.68;
+    if (finaleOn) {
+      const pulse = 0.10 + 0.06 * Math.sin(state.time * 2.2);
+      ctx.fillStyle = 'rgba(255,110,40,' + pulse.toFixed(2) + ')';
+      ctx.fillRect(0, 0, W, H);
+    }
     const sg = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 130);
     sg.addColorStop(0, 'rgba(255,236,170,1)');
     sg.addColorStop(0.35, 'rgba(255,170,80,0.9)');
@@ -628,9 +712,11 @@
     el('hud-shards').textContent = '◆ SHARDS ' + C.shardsTaken(state) + '/10' +
       (C.emberMaster(state) ? '  ★ EMBER MASTER' : '');
     // v2: Harbor Rank + Sunset Flare banner.
-    const rank = C.harborRank(state);
+    // v5: final rank is Sunset Legend once the finale is complete.
+    const rank = C.finalRank(state);
     el('hud-rank').textContent = rank;
-    el('hud-rank-next').textContent = rank === 'Rookie' ? '1 delivery to Sky Runner'
+    el('hud-rank-next').textContent = rank === 'Sunset Legend' ? '🌅 TOP RANK — SUNSET LEGEND 🌅'
+      : rank === 'Rookie' ? '1 delivery to Sky Runner'
       : rank === 'Sky Runner' ? '1 more delivery to Ember Ace' : '★ TOP RANK ★';
     const flareOn = C.flareActive(state);
     const banner = el('flare-banner');
@@ -655,6 +741,21 @@
       if (whaleOn) wbanner.textContent = '🐋 EMBER WHALE — FLY THROUGH ITS GOLDEN WAKE! +50  ' +
         Math.ceil(state.whale.timer) + 's 🐋';
     }
+    // v5: Golden Hour Finale banner — full-width gold, above the others
+    // in spirit: it is the climax. Shows while the finale is live, and
+    // the golden-gate tally (x/5) in the mid HUD row.
+    const finOn = C.finaleActive(state);
+    const fbanner = el('finale-banner');
+    if (fbanner) {
+      fbanner.classList.toggle('hidden', !finOn || state.phase === 'title');
+      if (finOn) fbanner.textContent = '🌅 THE FINAL DELIVERY — FLY THE GOLDEN GATES!  ' +
+        state.finale.goldenPassed + '/5  🌋 VOLCANO ERUPTING 🌅';
+    }
+    const fcount = el('hud-golden');
+    if (fcount) {
+      fcount.textContent = '🌅 GOLDEN ' + (state.finale ? state.finale.goldenPassed : 0) + '/5' +
+        (C.sunsetLegend(state) ? '  ★ SUNSET LEGEND' : '');
+    }
     el('hud-wind').textContent = 'Wind ' + Math.round(Math.hypot(state.wind.x, state.wind.z) * 1.94) + ' kt' +
       (state.inAsh ? '  ⚠ ASH WALL!' : '') + (flareOn ? '  ☀ FLARE x2' : '') +
       (galeOn ? '  🌪 GALE!' : '');
@@ -677,7 +778,7 @@
       ov.classList.remove('hidden');
       el('ov-title').textContent = 'EMBER SKY COURIER';
       el('ov-sub').textContent = '12 islands · 9 storm gates · 5 cargo drops · 1 sunset';
-      el('ov-body').textContent = 'Pilot Mara Vela. Harbor Control is watching. Fly the gates in order, drop cargo on the lit strips, refuel at the green rings — and beat the sunset.';
+      el('ov-body').textContent = 'Pilot Mara Vela. Harbor Control is watching. Fly the gates in order, drop cargo on the lit strips, refuel at the green rings — and beat the sunset. Deliver all 5 cargoes to open the Golden Hour Finale: the volcano erupts, ember rain falls, and 5 Golden Gates (+100 to +300 each) open toward the sunset — fly them all to become a SUNSET LEGEND.';
       el('start-btn').textContent = '▶ TAKE OFF';
     } else if (state.phase === 'title' && shot === 'title') {
       ov.classList.remove('hidden');
@@ -688,10 +789,30 @@
     } else if (state.phase !== 'playing') {
       ov.classList.remove('hidden');
       const titles = { crashed: 'CRASHED', outoffuel: 'OUT OF FUEL', sunset: 'SUNSET', complete: 'ALL CONTRACTS DELIVERED!' };
-      el('ov-title').textContent = titles[state.phase] || state.phase.toUpperCase();
+      el('ov-title').textContent = C.sunsetLegend(state) ? '🌅 SUNSET LEGEND' : (titles[state.phase] || state.phase.toUpperCase());
       el('ov-sub').textContent = C.scoreBreakdown(state);
       el('ov-body').textContent = state.events[state.events.length - 1] || '';
       el('start-btn').textContent = '↻ FLY AGAIN';
+      // v5: Courier's Log — full tally table on the end screen, built
+      // from C.courierLog(state) so it always matches the run.
+      const logEl = el('courier-log');
+      if (logEl) {
+        const log = C.courierLog(state);
+        const rows = [
+          ['Storm gates passed', log.gates],
+          ['Flare gate bonuses', String(log.flareBonuses)],
+          ['Cargo drops', log.drops],
+          ['Best delivery streak', log.bestStreak],
+          ['Ember shards', log.shards],
+          ['Whale blessings', String(log.whaleBlessings)],
+          ['Beacon bonuses', String(log.beaconBonuses)],
+          ['Gales survived', String(log.galesSurvived)],
+          ['Golden gates', log.goldenGates],
+          ['Final rank', log.rank],
+        ];
+        logEl.innerHTML = '<h2>📜 COURIER\'S LOG — MARA VELA</h2>' +
+          rows.map((r) => '<div class="log-row"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>').join('');
+      }
     } else {
       ov.classList.add('hidden');
     }
@@ -730,8 +851,12 @@
     }
     for (let i = particles.length - 1; i >= 0; i--) {
       particles[i].life -= dt * 1.4;
+      // v5: ember-rain particles fall as they fade.
+      if (particles[i].fall) particles[i].y -= dt * 55;
       if (particles[i].life <= 0) particles.splice(i, 1);
     }
+    // v5: ember rain from the erupting volcano, every frame the finale lives.
+    spawnEmberRain();
     if (particles.length > 220) particles.splice(0, particles.length - 220);
     // v3: Ember Gale ember/ash particles — dense drifting embers around
     // the plane while the gust front blows, in every phase (so the
@@ -762,6 +887,7 @@
     buildBeaconSpire(); // v3: lighthouse + rotating beam, every frame
     buildWhale(); // v4: ember-whale breach + golden wake-ring
     buildShards(); // v4: glowing shard diamonds along the route
+    buildGoldenGates(); // v5: finale corridor — 5 golden gates to the sunset
     buildDropStrips();
     drawTris();
     drawClouds();

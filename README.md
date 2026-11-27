@@ -1,10 +1,16 @@
-# EMBER SKY COURIER — 12 islands, 9 storm gates, 5 cargo drops, 10 ember shards, 1 whale, 1 sunset
+# EMBER SKY COURIER — 12 islands, 9 storm gates, 5 cargo drops, 10 ember shards, 1 whale, 5 golden gates, 1 finale
 
 [![make.fun · best-flight-game-20261126-0057](https://make.fun/badge/best-flight-game-20261126-0057.svg)](https://make.fun/bounty/best-flight-game-20261126-0057?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261126-0057)
 [![rank](https://make.fun/badge/best-flight-game-20261126-0057/lalangweb3/ember-sky-courier-20261127/rank.svg)](https://make.fun/bounty/best-flight-game-20261126-0057/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261126-0057)
 [![reward](https://make.fun/badge/best-flight-game-20261126-0057/lalangweb3/ember-sky-courier-20261127/reward.svg)](https://make.fun/bounty/best-flight-game-20261126-0057?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261126-0057)
 
-A 3D courier flight game over a volcanic archipelago at sunset. Pilot **Mara Vela** flies for **Harbor Control**: thread 9 glowing storm gates in order, drop 3 tiers of cargo (parcel → medicine → rescue beacon) on the lit strips, refuel at the green rings, and beat the sunset — while gusty wind pushes the plane and **The Ash Wall**, a moving storm front, sweeps across the islands.
+A 3D courier flight game over a volcanic archipelago at sunset. Pilot **Mara Vela** flies for **Harbor Control**: thread 9 glowing storm gates in order, drop 5 tiers of cargo (parcel → medicine → rescue beacon → ember crystals → sunset mail) on the lit strips, refuel at the green rings, and beat the sunset — while gusty wind pushes the plane and **The Ash Wall**, a moving storm front, sweeps across the islands.
+
+## v5 — what's new
+
+- **Golden Hour Finale (new named event #4, the climax)** — the moment the 5th (final) cargo drop lands, a full-width gold banner **🌅 THE FINAL DELIVERY — FLY THE GOLDEN GATES!** opens a golden corridor of **5 Golden Gates** in a line toward the sunset, paying escalating bonuses **+100, +150, +200, +250, +300** (each multiplied by the Delivery Streak). At the same time the volcano erupts: ember-rain particles fall, the sky pulses orange, and the sun visibly dips lower. Flying all 5 Golden Gates earns the title **🌅 SUNSET LEGEND** — the top rank, above Ember Ace. The finale never triggers before the 5th drop.
+- **Courier's Log end screen** — a full tally table on the end screen listing every system the run touched: storm gates passed, flare bonuses, cargo drops, best streak, shards x/10, whale blessings, beacon bonuses, gales survived, golden gates x/5 — plus the final rank title (Rookie → Sky Runner → Ember Ace → Sunset Legend). Large text, high contrast, readable at small size.
+- **5 cargo contracts** — two new tiers join the route: Ember Crystals → Lantern Reef (+700) and Sunset Mail → Last Light (+1100); the 5th drop is what opens the finale.
 
 ## v4 — what's new
 
@@ -49,7 +55,7 @@ Touch buttons (◀ ▶ ▲ ▼ THR± DROP) appear on coarse-pointer devices.
 ## Systems
 
 1. **Gate chain combo** — consecutive rings multiply the payout (100 × (1 + combo)).
-2. **Cargo contracts, 3 tiers** — parcel (+250), medicine (+500), rescue beacon (+900).
+2. **Cargo contracts, 5 tiers** — parcel (+250), medicine (+500), rescue beacon (+900), ember crystals (+700), sunset mail (+1100). The 5th drop opens the Golden Hour Finale.
 3. **Fuel** — drains faster at high throttle and inside the Ash Wall; green refuel rings restore +55.
 4. **Wind + The Ash Wall** — gusts push the plane; the storm front drifts across the map, drains fuel, and drags the plane down.
 

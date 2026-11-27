@@ -46,6 +46,27 @@ html, body { height: 100%; background: #160a12; overflow: hidden;
   border: 3px solid #fff3c4; border-radius: 12px;
   box-shadow: 0 0 28px rgba(255,210,62,.9); animation: flarepulse 0.9s infinite alternate; }
 #whale-banner.hidden { display: none; }
+/* v5: Golden Hour Finale banner — full-width gold, the climax banner. */
+#finale-banner { margin: 6px 14px 0; padding: 12px 18px; text-align: center;
+  font-size: 28px; font-weight: 900; letter-spacing: 2px; color: #1a0a10;
+  background: linear-gradient(90deg, #ffb347, #ffd23e, #ff6b35);
+  border: 3px solid #fff3c4; border-radius: 12px;
+  box-shadow: 0 0 34px rgba(255,170,60,.95); animation: flarepulse 0.7s infinite alternate; }
+#finale-banner.hidden { display: none; }
+/* v5: Golden Gates counter in the mid HUD row. */
+#hud-golden { color: #ffd23e; }
+/* v5: Courier's Log — end-screen tally table, large text, high contrast. */
+#courier-log { width: min(560px, 92%); background: rgba(20,8,16,.85);
+  border: 3px solid #ffd23e; border-radius: 12px; padding: 14px 20px;
+  text-align: left; }
+#courier-log:empty { display: none; }
+#courier-log h2 { font-size: 24px; color: #ffd23e; letter-spacing: 2px;
+  text-align: center; margin-bottom: 8px; }
+#courier-log .log-row { display: flex; justify-content: space-between; gap: 16px;
+  font-size: 20px; font-weight: 700; color: #fff; padding: 3px 0;
+  border-bottom: 1px solid rgba(255,210,62,.25); }
+#courier-log .log-row:last-child { border-bottom: none; }
+#courier-log .log-row b { color: #ffd23e; font-weight: 900; }
 /* v4: Ember Shards counter — gold, in the mid HUD row. */
 #hud-shards { color: #ffd23e; }
 .hud-row.mid { justify-content: center; gap: 26px; padding-top: 0; }

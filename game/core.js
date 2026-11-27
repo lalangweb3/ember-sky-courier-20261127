@@ -97,6 +97,19 @@ const SHARDS = [
 ];
 const SHARD_VALUE = 15;
 const SHARD_RADIUS = 40;
+// v5: Golden Hour Finale — the closing showpiece. The moment the 5th
+// (final) cargo drop lands, a golden corridor of 5 Golden Gates opens in
+// a line toward the sunset (west, over the sea) and the volcano erupts.
+// Each gate pays an escalating bonus, multiplied by the Delivery Streak.
+const GOLDEN_GATES = [
+  { x: 0,    y: 170, z: -880 },
+  { x: -200, y: 165, z: -850 },
+  { x: -400, y: 160, z: -820 },
+  { x: -600, y: 155, z: -790 },
+  { x: -800, y: 150, z: -760 },
+];
+const GOLDEN_PAYOUTS = [100, 150, 200, 250, 300];
+const GOLDEN_RADIUS = 45;
 // Harbor Rank — v2 progression, advances with cargo deliveries.
 const HARBOR_RANKS = [
   { name: 'Rookie', minDeliveries: 0 },
@@ -167,7 +180,43 @@ function emberMaster(state) {
   return shardsTaken(state) >= SHARDS.length;
 }
 
-// 3 cargo contracts, tiered: parcel -> medicine -> rescue beacon.
+// v5: Golden Hour Finale helpers + Courier's Log tally.
+function finaleActive(state) {
+  return !!(state.finale && state.finale.active);
+}
+function goldenGateScore(index, streakMultiplier) {
+  const base = GOLDEN_PAYOUTS[index] || 0;
+  return base * (streakMultiplier || 1);
+}
+function sunsetLegend(state) {
+  return !!(state.finale && state.finale.done);
+}
+function finalRank(state) {
+  return sunsetLegend(state) ? 'Sunset Legend' : harborRank(state);
+}
+// Full run tally for the Courier's Log end screen. Every system the run
+// touched, in one place — counts are read straight off the live state so
+// the log can never disagree with the run it describes.
+function courierLog(state) {
+  const c = state.counters || { flareGates: 0, beaconBonuses: 0, galesSurvived: 0, whaleBlessings: 0 };
+  return {
+    gates: state.gatesPassed + '/9',
+    flareBonuses: c.flareGates || 0,
+    drops: state.dropsDone + '/' + CONTRACTS.length,
+    bestStreak: 'x' + streakMult({ streak: state.bestStreak || 0 }),
+    shards: shardsTaken(state) + '/' + SHARDS.length,
+    whaleBlessings: c.whaleBlessings || 0,
+    beaconBonuses: c.beaconBonuses || 0,
+    galesSurvived: c.galesSurvived || 0,
+    goldenGates: (state.finale ? state.finale.goldenPassed : 0) + '/' + GOLDEN_GATES.length,
+    rank: finalRank(state),
+    legend: sunsetLegend(state),
+  };
+}
+
+// 5 cargo contracts, tiered: parcel -> medicine -> rescue beacon ->
+// ember crystals -> sunset mail. The 5th drop is the final delivery:
+// it opens the Golden Hour Finale instead of ending the run outright.
 const CONTRACTS = [
   { id: 'parcel',  name: 'Parcel — Ember Isle',   tier: 1, reward: 250,
     drop: { x: 480, z: 620 }, label: 'TURTLE BACK STRIP' },
@@ -175,6 +224,10 @@ const CONTRACTS = [
     drop: { x: -560, z: 540 }, label: 'WIDOW STRIP' },
   { id: 'beacon',  name: 'Rescue Beacon — North Vent', tier: 3, reward: 900,
     drop: { x: 180, z: -900 }, label: 'NORTH VENT STRIP' },
+  { id: 'crystals', name: 'Ember Crystals — Lantern Reef', tier: 4, reward: 700,
+    drop: { x: 980, z: 240 }, label: 'LANTERN STRIP' },
+  { id: 'mail',  name: 'Sunset Mail — Last Light', tier: 5, reward: 1100,
+    drop: { x: 60, z: 1080 }, label: 'LAST LIGHT STRIP' },
 ];
 
 function createState() {
@@ -213,6 +266,11 @@ function createState() {
     // Whale: first breach 50s in, visible arc 12s, then every 50s.
     whale: { active: false, timer: 0, nextIn: WHALE.firstIn, arc: 0, claimed: false, boostTimer: 0 },
     shards: SHARDS.map(() => false),
+    // v5: Golden Hour Finale + Courier's Log counters. The finale stays
+    // inert until the 5th (final) drop — finale.active is the only switch.
+    finale: { active: false, done: false, nextGolden: 0, goldenPassed: 0, eruption: 0 },
+    counters: { flareGates: 0, beaconBonuses: 0, galesSurvived: 0, whaleBlessings: 0 },
+    bestStreak: 0, // best consecutive-delivery streak reached this run
     gateNear: false,    // plane is close to the next gate but not through it
     message: 'Harbor Control: Mara, sunset in 5:00. Gates are lit — fly safe.',
     messageTimer: 0,
@@ -268,6 +326,8 @@ function updateGale(state, dt) {
     g.timer -= dt;
     if (g.timer <= 0) {
       g.active = false; g.timer = 0; g.nextIn = GALE.cooldown;
+      // v5: a finished gust counts as survived in the Courier's Log.
+      if (state.counters) state.counters.galesSurvived += 1;
       state.events.push('Ember Gale passed — the air steadies again.');
     }
   } else {
@@ -291,6 +351,8 @@ function updateBeacon(state) {
   if (b.claimedSweep !== b.sweep && beaconInBeam(state)) {
     b.claimedSweep = b.sweep;
     state.score += BEACON.bonus;
+    // v5: count the bonus for the Courier's Log.
+    if (state.counters) state.counters.beaconBonuses += 1;
     state.message = '🔦 BEACON BONUS! Flew the Spire beam  +' + BEACON.bonus;
     state.messageTimer = 3;
     state.events.push(state.message);
@@ -324,6 +386,8 @@ function updateWhale(state, dt) {
     w.claimed = true;
     w.boostTimer = WHALE.boostSeconds;
     state.score += WHALE.bonus;
+    // v5: count the blessing for the Courier's Log.
+    if (state.counters) state.counters.whaleBlessings += 1;
     state.message = '🐋 WHALE BLESSING! +' + WHALE.bonus + '  Speed boost 6s!';
     state.messageTimer = 3.5;
     state.events.push(state.message);
@@ -354,6 +418,37 @@ function updateShards(state) {
   }
 }
 
+// v5: Golden Hour Finale — the volcano erupts (eruption timer runs
+// while the finale is live) and the golden corridor pays out gate by
+// gate. Flying through all 5 earns SUNSET LEGEND and ends the run.
+function updateFinale(state, dt) {
+  const f = state.finale;
+  if (!f || !f.active || f.done) return;
+  f.eruption += dt; // eruption state: >0 for the whole finale
+  if (f.nextGolden >= GOLDEN_GATES.length) return;
+  const g = GOLDEN_GATES[f.nextGolden];
+  const p = state.plane;
+  if (dist3(p.x, p.y, p.z, g.x, g.y, g.z) < GOLDEN_RADIUS) {
+    const mult = streakMult(state);
+    const paid = goldenGateScore(f.nextGolden, mult);
+    state.score += paid;
+    f.goldenPassed += 1;
+    f.nextGolden += 1;
+    state.message = '🌅 GOLDEN GATE ' + f.goldenPassed + '/5! +' + paid +
+      (mult > 1 ? '  STREAK x' + mult + '!' : '');
+    state.messageTimer = 3.5;
+    state.events.push(state.message);
+    if (f.goldenPassed >= GOLDEN_GATES.length) {
+      f.done = true;
+      f.active = false;
+      state.phase = 'complete';
+      state.message = '🌅 SUNSET LEGEND! All 5 Golden Gates flown!';
+      state.events.push(state.message);
+      state.events.push('All 5 Golden Gates flown — Mara Vela is a SUNSET LEGEND. Harbor Control salutes you.');
+    }
+  }
+}
+
 function update(state, input, dt) {
   if (state.phase !== 'playing') return state;
   if (dt <= 0) return state;
@@ -372,6 +467,10 @@ function update(state, input, dt) {
   // --- v4: Ember Whale breach + Ember Shards collection ---
   updateWhale(state, dt);
   updateShards(state);
+
+  // --- v5: Golden Hour Finale (only live after the 5th drop) ---
+  updateFinale(state, dt);
+  if (state.phase !== 'playing') return state;
 
   // --- wind & The Ash Wall ---
   state.wind = windAt(state.time);
@@ -441,6 +540,8 @@ function update(state, input, dt) {
     if (gateDist < WORLD.ringRadius) {
       const flareOn = flareActive(state);
       const pts = gateScore(state.combo, flareOn);
+      // v5: a gate cleared under the flare counts in the Courier's Log.
+      if (flareOn && state.counters) state.counters.flareGates += 1;
       state.score += pts;
       state.combo += 1;
       state.bestCombo = Math.max(state.bestCombo, state.combo);
@@ -472,6 +573,7 @@ function update(state, input, dt) {
       // since the last one) raises the multiplier x1 -> x2 -> x3, and the
       // drop reward is multiplied by it. The popup shows the streak.
       state.streak = (state.streak || 0) + 1;
+      state.bestStreak = Math.max(state.bestStreak || 0, state.streak);
       const mult = streakMult(state);
       const paid = c.reward * mult;
       state.score += paid;
@@ -483,8 +585,16 @@ function update(state, input, dt) {
       state.messageTimer = 3.5;
       state.events.push(state.message);
       if (state.contractIndex >= CONTRACTS.length) {
-        state.phase = 'complete';
-        state.events.push('All contracts delivered before sunset. Harbor Control salutes you, Mara Vela.');
+        // v5: the 5th (final) drop does NOT end the run — it opens the
+        // Golden Hour Finale: golden corridor, volcano eruption, sun dip.
+        state.finale.active = true;
+        state.finale.nextGolden = 0;
+        state.finale.goldenPassed = 0;
+        state.finale.eruption = 0.001;
+        state.message = '🌅 THE FINAL DELIVERY — FLY THE GOLDEN GATES!';
+        state.messageTimer = 5;
+        state.events.push(state.message);
+        state.events.push('The volcano erupts — ember rain falls as the sun dips. Fly the 5 Golden Gates!');
         return state;
       }
     } else {
@@ -558,10 +668,13 @@ function resetRun(state) {
 // One-line score breakdown for the end screen / HUD feed.
 function scoreBreakdown(state) {
   return 'Gates ' + state.gatesPassed + '/9  ·  Drops ' + state.dropsDone +
-    '/3  ·  Best combo x' + state.bestCombo + '  ·  Streak x' + streakMult(state) +
+    '/' + CONTRACTS.length + '  ·  Best combo x' + state.bestCombo +
+    '  ·  Best streak x' + streakMult({ streak: state.bestStreak || 0 }) +
     '  ·  Shards ' + shardsTaken(state) + '/10' +
     (emberMaster(state) ? '  ·  ★ EMBER MASTER' : '') +
-    '  ·  Rank ' + harborRank(state) + '  ·  Score ' + state.score;
+    '  ·  Golden Gates ' + (state.finale ? state.finale.goldenPassed : 0) + '/5' +
+    (sunsetLegend(state) ? '  ·  🌅 SUNSET LEGEND' : '') +
+    '  ·  Rank ' + finalRank(state) + '  ·  Score ' + state.score;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
@@ -569,22 +682,26 @@ if (typeof module !== 'undefined' && module.exports) {
     WORLD, ISLANDS, GATES, CONTRACTS, FLARE, HARBOR_RANKS,
     GALE, BEACON,
     WHALE, SHARDS, SHARD_VALUE, SHARD_RADIUS,
+    GOLDEN_GATES, GOLDEN_PAYOUTS, GOLDEN_RADIUS,
     createState, update, terrainHeight, windAt, gateScore,
     headingDegrees, formatTime, activeContract, nearestIslandName, clamp,
     sunsetProgress, resetRun, scoreBreakdown, harborRank, flareActive, updateFlare,
     galeActive, updateGale, streakMult, beaconAngleAt, beaconInBeam, updateBeacon,
     whaleActive, whalePos, whaleInWake, updateWhale, updateShards,
     shardsTaken, emberMaster,
+    finaleActive, goldenGateScore, sunsetLegend, finalRank, courierLog, updateFinale,
   };
 }
 if (typeof window !== 'undefined') window.EmberCore = {
   WORLD, ISLANDS, GATES, CONTRACTS, FLARE, HARBOR_RANKS,
   GALE, BEACON,
   WHALE, SHARDS, SHARD_VALUE, SHARD_RADIUS,
+  GOLDEN_GATES, GOLDEN_PAYOUTS, GOLDEN_RADIUS,
   createState, update, terrainHeight, windAt, gateScore,
   headingDegrees, formatTime, activeContract, nearestIslandName, clamp,
   sunsetProgress, resetRun, scoreBreakdown, harborRank, flareActive, updateFlare,
   galeActive, updateGale, streakMult, beaconAngleAt, beaconInBeam, updateBeacon,
   whaleActive, whalePos, whaleInWake, updateWhale, updateShards,
   shardsTaken, emberMaster,
+  finaleActive, goldenGateScore, sunsetLegend, finalRank, courierLog, updateFinale,
 };

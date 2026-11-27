@@ -57,8 +57,9 @@ check('gateScore: combo multiplies', C.gateScore(0) === 100 && C.gateScore(2) ==
 }
 
 // --- contracts / cargo drop ---
-check('contracts: 3 tiers parcel->medicine->beacon',
-  C.CONTRACTS.length === 3 && C.CONTRACTS[0].id === 'parcel' && C.CONTRACTS[2].id === 'beacon');
+check('contracts: 5 tiers parcel->medicine->beacon->crystals->mail (v5)',
+  C.CONTRACTS.length === 5 && C.CONTRACTS[0].id === 'parcel' && C.CONTRACTS[2].id === 'beacon' &&
+  C.CONTRACTS[3].id === 'crystals' && C.CONTRACTS[4].id === 'mail');
 {
   const s = S();
   const c = C.CONTRACTS[0];
@@ -371,6 +372,104 @@ check('shards: score breakdown names the shard count mid-run', (() => {
   return C.scoreBreakdown(s).includes('Shards 3/10') &&
     !C.scoreBreakdown(s).includes('EMBER MASTER');
 })());
+
+// --- v5: Golden Hour Finale ---
+check('finale: 5 golden gates in a line toward the sunset, payouts escalate 100-300',
+  C.GOLDEN_GATES.length === 5 && C.GOLDEN_PAYOUTS.join(',') === '100,150,200,250,300' &&
+  C.GOLDEN_GATES[4].x < C.GOLDEN_GATES[0].x);
+check('finale: golden gate score respects the streak multiplier',
+  C.goldenGateScore(0, 1) === 100 && C.goldenGateScore(4, 1) === 300 &&
+  C.goldenGateScore(0, 2) === 200 && C.goldenGateScore(4, 3) === 900);
+check('finale: inactive at start, no eruption, no legend',
+  C.finaleActive(S()) === false && S().finale.eruption === 0 && C.sunsetLegend(S()) === false &&
+  C.finalRank(S()) === 'Rookie');
+{
+  // Delivering only 4 of 5 cargoes must NOT open the finale.
+  const s = S();
+  const drop = (idx) => {
+    const c = C.CONTRACTS[idx];
+    s.plane.x = c.drop.x; s.plane.z = c.drop.z;
+    s.plane.y = C.terrainHeight(c.drop.x, c.drop.z) + 40;
+    C.update(s, { drop: true }, 0.016);
+  };
+  drop(0); drop(1); drop(2); drop(3);
+  check('finale: does NOT trigger before the 5th drop (4 drops in)',
+    s.dropsDone === 4 && C.finaleActive(s) === false && s.phase === 'playing');
+  drop(4);
+  check('finale: triggers on the 5th drop — corridor opens, volcano erupts, run stays live',
+    s.dropsDone === 5 && C.finaleActive(s) === true && s.finale.eruption > 0 &&
+    s.phase === 'playing' && s.message.includes('FINAL DELIVERY'));
+  check('finale: score after 5 streaked drops is 250+1000+2700+2100+3300',
+    s.score === 250 + 1000 + 2700 + 2100 + 3300);
+}
+check('finale: flying the golden gates pays escalating bonuses', (() => {
+  const s = S();
+  s.finale.active = true; s.finale.eruption = 1;
+  s.streak = 1; // x1 so payouts are the raw 100..300
+  let total = 0;
+  for (let i = 0; i < 5; i++) {
+    const g = C.GOLDEN_GATES[i];
+    s.plane.x = g.x; s.plane.y = g.y; s.plane.z = g.z;
+    C.update(s, {}, 0.016);
+    total += C.GOLDEN_PAYOUTS[i];
+    if (s.score !== total) return false;
+  }
+  return s.finale.goldenPassed === 5;
+})());
+check('finale: streak multiplier applies to golden gates', (() => {
+  const s = S();
+  s.finale.active = true; s.finale.eruption = 1;
+  s.streak = 3; // x3
+  const g = C.GOLDEN_GATES[0];
+  s.plane.x = g.x; s.plane.y = g.y; s.plane.z = g.z;
+  C.update(s, {}, 0.016);
+  return s.score === 300 && s.finale.goldenPassed === 1;
+})());
+check('finale: all 5 golden gates = SUNSET LEGEND and the run completes', (() => {
+  const s = S();
+  s.finale.active = true; s.finale.eruption = 1; s.dropsDone = 5;
+  for (let i = 0; i < 5; i++) {
+    const g = C.GOLDEN_GATES[i];
+    s.plane.x = g.x; s.plane.y = g.y; s.plane.z = g.z;
+    C.update(s, {}, 0.016);
+  }
+  return C.sunsetLegend(s) === true && C.finalRank(s) === 'Sunset Legend' &&
+    s.phase === 'complete' && C.scoreBreakdown(s).includes('SUNSET LEGEND') &&
+    C.scoreBreakdown(s).includes('Golden Gates 5/5');
+})());
+check('finale: volcano eruption state stays active while the finale lives', (() => {
+  const s = S();
+  s.finale.active = true; s.finale.eruption = 1;
+  s.plane.x = 0; s.plane.y = 200; s.plane.z = 0; // far from any golden gate
+  C.update(s, {}, 0.016);
+  return s.finale.eruption > 1 && C.finaleActive(s) === true;
+})());
+check('finale: golden gates score nothing before the finale opens', (() => {
+  const s = S(); // finale inactive
+  const g = C.GOLDEN_GATES[0];
+  s.plane.x = g.x; s.plane.y = g.y; s.plane.z = g.z;
+  C.update(s, {}, 0.016);
+  return s.score === 0 && s.finale.goldenPassed === 0;
+})());
+
+// --- v5: Courier's Log ---
+check('log: tallies match the run', (() => {
+  const s = S();
+  s.gatesPassed = 7; s.dropsDone = 5; s.contractsDone = 5;
+  s.bestStreak = 3; s.shards[0] = true; s.shards[1] = true;
+  s.counters = { flareGates: 3, beaconBonuses: 2, galesSurvived: 2, whaleBlessings: 1 };
+  s.finale.goldenPassed = 5; s.finale.done = true;
+  const log = C.courierLog(s);
+  return log.gates === '7/9' && log.flareBonuses === 3 && log.drops === '5/5' &&
+    log.bestStreak === 'x3' && log.shards === '2/10' && log.whaleBlessings === 1 &&
+    log.beaconBonuses === 2 && log.galesSurvived === 2 &&
+    log.goldenGates === '5/5' && log.rank === 'Sunset Legend' && log.legend === true;
+})());
+check('log: rank is Ember Ace without the finale, Sunset Legend with it',
+  C.courierLog({ gatesPassed: 0, dropsDone: 2, contractsDone: 2, bestStreak: 0,
+    shards: [], counters: {}, finale: { goldenPassed: 0, done: false } }).rank === 'Ember Ace' &&
+  C.finalRank({ contractsDone: 2, finale: { done: false } }) === 'Ember Ace' &&
+  C.finalRank({ contractsDone: 5, finale: { done: true } }) === 'Sunset Legend');
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed > 0) process.exit(1);

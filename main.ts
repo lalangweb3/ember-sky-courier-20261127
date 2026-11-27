@@ -101,13 +101,14 @@ function main(): void {
   );
   const summary = {
     game: 'EMBER SKY COURIER',
-    version: 'v4 — Ember Whale + Ember Shards',
+    version: 'v5 — Golden Hour Finale + Courier\'s Log',
     competition: 'best-flight-game-20261126-0057',
     pilot: 'Mara Vela',
     dispatcher: 'Harbor Control',
     filesChecked: files.length,
     screenshotsBytes: shotBytes,
     ownerWalletPresent: typeof owner.wallet === 'string' && owner.wallet.length > 0,
+    v5Features: ['Golden Hour Finale (named event #4: triggers on the 5th/final cargo drop, 5 Golden Gates in a line toward the sunset paying +100/+150/+200/+250/+300 x streak multiplier, volcano eruption with ember rain, orange sky pulse, sun dips lower, all 5 earns the SUNSET LEGEND title)', 'Courier\'s Log end screen (full tally table: gates, flare bonuses, drops, best streak, shards x/10, whale blessings, beacon bonuses, gales survived, golden gates x/5, final rank Rookie/Sky Runner/Ember Ace/Sunset Legend)', '5 cargo contracts (new tiers: Ember Crystals +700, Sunset Mail +1100; the 5th drop opens the finale)'],
     v4Features: ['Ember Whale (colossal glowing whale breaches ~every 50s, wake-ring +50 Whale Blessing once per breach + 6s x1.35 speed boost)', 'Ember Shards (10 glowing shards along the route, +15 each, all 10 earns the EMBER MASTER badge)'],
     v3Features: ['Ember Gale (ash-storm gust front, sideways push, every ~40s)', 'Beacon Spire lighthouse + rotating beam (+25 once per sweep)', 'Delivery Streak multiplier x1/x2/x3, reset on a missed gate'],
     v2Features: ['Sunset Flare (gate points x2)', 'Harbor Rank Rookie/Sky Runner/Ember Ace', 'speed lines + smoother camera'],
