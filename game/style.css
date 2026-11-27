@@ -1,0 +1,61 @@
+/* EMBER SKY COURIER — sunset HUD, high-contrast, readable at small size. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: #160a12; overflow: hidden;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+#wrap { position: relative; width: 100vw; height: 100vh; }
+#game { width: 100%; height: 100%; display: block; }
+#hud { position: absolute; inset: 0; pointer-events: none; color: #fff;
+  text-shadow: 0 2px 6px rgba(0,0,0,.85); }
+.hud-row { display: flex; gap: 10px; padding: 12px 14px; }
+.hud-row.top { justify-content: space-between; }
+.hud-box { background: rgba(20,8,16,.72); border: 2px solid rgba(255,210,62,.85);
+  border-radius: 10px; padding: 8px 14px; min-width: 104px; text-align: center; }
+.hud-box .lbl { display: block; font-size: 12px; letter-spacing: 2px; color: #ffd23e; }
+.hud-box span:last-child, .hud-box #hud-alt, .hud-box #hud-spd, .hud-box #hud-hdg,
+.hud-box #hud-fuel, .hud-box #hud-time, .hud-box #hud-score {
+  font-size: 26px; font-weight: 800; line-height: 1.1; }
+.hud-box.score { border-color: #ff7a3c; min-width: 150px; }
+#hud-combo { display: block; font-size: 16px; color: #7fe3ff; font-weight: 800; }
+.hud-row.mid { justify-content: center; gap: 26px; padding-top: 0; }
+.hud-row.mid div { background: rgba(20,8,16,.66); border-radius: 8px;
+  padding: 6px 14px; font-size: 19px; font-weight: 700; }
+.hud-row.bars { gap: 14px; padding-top: 0; }
+.bar { position: relative; flex: 1; height: 22px; background: rgba(0,0,0,.55);
+  border: 2px solid rgba(255,255,255,.7); border-radius: 6px; overflow: hidden; }
+.bar div { height: 100%; width: 100%; background: #37e0a0; }
+.bar.sunset div { background: linear-gradient(90deg, #ffd23e, #ff6b35); }
+#thr-bar { background: #7fe3ff; }
+.bar span { position: absolute; inset: 0; text-align: center; font-size: 13px;
+  font-weight: 800; letter-spacing: 2px; line-height: 19px; }
+#hud-msg { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%);
+  background: rgba(20,8,16,.78); border: 2px solid #ff7a3c; border-radius: 10px;
+  padding: 10px 20px; font-size: 20px; font-weight: 700; max-width: 88%;
+  text-align: center; }
+.warn { color: #ff5a3c !important; }
+#overlay { position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 16px; text-align: center;
+  background: rgba(16,6,14,.55); color: #fff; padding: 24px; }
+#overlay.hidden { display: none; }
+#ov-title { font-size: 64px; letter-spacing: 4px; color: #ffd23e;
+  text-shadow: 0 4px 0 #7a2410, 0 8px 24px rgba(0,0,0,.9); }
+#ov-sub { font-size: 24px; font-weight: 700; color: #ffb37a; }
+#ov-body { font-size: 20px; max-width: 720px; line-height: 1.5; }
+#start-btn { pointer-events: auto; font-size: 28px; font-weight: 800; color: #1a0a10;
+  background: #ffd23e; border: none; border-radius: 12px; padding: 16px 42px;
+  cursor: pointer; box-shadow: 0 6px 0 #b3541e; }
+#start-btn:active { transform: translateY(4px); box-shadow: none; }
+.keys { font-size: 16px; color: #ffe9c4; }
+#touch { position: absolute; right: 14px; bottom: 14px; display: none;
+  grid-template-columns: repeat(4, 56px); gap: 8px; }
+#touch button { pointer-events: auto; height: 52px; font-size: 18px; font-weight: 800;
+  color: #fff; background: rgba(20,8,16,.7); border: 2px solid #ffd23e;
+  border-radius: 10px; }
+#t-drop { grid-column: span 2; background: rgba(232,84,47,.85); }
+@media (pointer: coarse) { #touch { display: grid; } #hud-msg { bottom: 170px; } }
+@media (max-width: 760px) {
+  #ov-title { font-size: 38px; }
+  .hud-box { min-width: 0; padding: 5px 8px; }
+  .hud-box span:last-child { font-size: 18px; }
+  .hud-row.mid div { font-size: 14px; }
+  #hud-msg { font-size: 15px; }
+}

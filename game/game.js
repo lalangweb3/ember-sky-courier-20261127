@@ -1,0 +1,463 @@
+// EMBER SKY COURIER — software 3D renderer + game loop.
+// Vanilla JS, no libraries, no network. Projects 3D points onto a 2D
+// canvas, painter's algorithm, flat shading. Chase camera behind Mara's
+// courier plane over a volcanic archipelago at sunset.
+'use strict';
+
+(function () {
+  const C = window.EmberCore;
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  const params = new URLSearchParams(location.search);
+  const shot = params.get('shot') || '';
+
+  let state = C.createState();
+  let particles = [];
+  let clouds = [];
+  for (let i = 0; i < 26; i++) {
+    clouds.push({
+      x: (Math.sin(i * 12.9898) * 43758.5453 % 1) * 2200 - 1100,
+      y: 240 + (i % 5) * 22,
+      z: (Math.sin(i * 78.233) * 12543.1234 % 1) * 2200 - 1100,
+      s: 60 + (i % 4) * 28,
+    });
+  }
+
+  // ---- shot presets (deterministic states for screenshots) ----
+  function applyShot() {
+    if (shot === 'title') {
+      state.phase = 'title';
+      state.plane.x = 0; state.plane.y = 215; state.plane.z = 520;
+      state.plane.heading = Math.PI; state.plane.speed = 40;
+    } else if (shot === 'mid') {
+      state.phase = 'playing';
+      state.plane.x = 280; state.plane.y = 250; state.plane.z = -300;
+      state.plane.heading = 1.70; state.plane.speed = 70; // aimed at the green refuel gate over Cinder Peak
+      state.plane.throttle = 0.8;
+      state.gatesPassed = 2; state.nextGate = 2; state.combo = 2;
+      state.bestCombo = 2; state.score = 300; state.fuel = 78;
+      state.timeLeft = 212; state.time = 88;
+      state.message = 'Gate 2/9 cleared! +200  COMBO x2';
+      state.messageTimer = 9;
+    } else if (shot === 'drop') {
+      state.phase = 'playing';
+      state.plane.x = 430; state.plane.y = 150; state.plane.z = 560;
+      state.plane.heading = Math.PI * 1.05; state.plane.speed = 48;
+      state.plane.throttle = 0.5;
+      state.gatesPassed = 4; state.nextGate = 4; state.combo = 4;
+      state.bestCombo = 4; state.score = 1250; state.fuel = 61;
+      state.dropsDone = 1; state.contractsDone = 1; state.contractIndex = 1;
+      state.timeLeft = 148; state.time = 152;
+      state.message = 'Cargo delivered: Parcel — Ember Isle  +250';
+      state.messageTimer = 9;
+    } else if (shot === 'end') {
+      state.phase = 'sunset';
+      state.plane.x = -120; state.plane.y = 170; state.plane.z = 300;
+      state.plane.heading = Math.PI * 0.8; state.plane.speed = 30;
+      state.gatesPassed = 7; state.nextGate = 7; state.combo = 0;
+      state.bestCombo = 4; state.score = 2140; state.dropsDone = 2;
+      state.contractsDone = 2; state.contractIndex = 2;
+      state.fuel = 22; state.timeLeft = 0; state.time = 300;
+      state.events.push('The sun set over the archipelago. Score kept: 2140.');
+      state.message = 'The sun set over the archipelago. Score kept: 2140.';
+    }
+  }
+  applyShot();
+
+  // ---- input ----
+  const input = { left: false, right: false, up: false, down: false,
+    throttleUp: false, throttleDown: false, drop: false };
+  const KEYMAP = {
+    ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+    ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+    ShiftLeft: 'throttleUp', ShiftRight: 'throttleUp',
+    ControlLeft: 'throttleDown', KeyC: 'throttleDown',
+  };
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { input.drop = true; e.preventDefault(); startIfNeeded(); return; }
+    if (e.code === 'Enter') { startIfNeeded(); return; }
+    const k = KEYMAP[e.code];
+    if (k) { input[k] = true; e.preventDefault(); startIfNeeded(); }
+  });
+  addEventListener('keyup', (e) => {
+    const k = KEYMAP[e.code];
+    if (k) input[k] = false;
+  });
+  function bindTouch(id, key) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const on = (e) => { e.preventDefault(); input[key] = true; startIfNeeded(); };
+    const off = (e) => { e.preventDefault(); input[key] = false; };
+    el.addEventListener('pointerdown', on);
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointerleave', off);
+  }
+  bindTouch('t-left', 'left'); bindTouch('t-right', 'right');
+  bindTouch('t-up', 'up'); bindTouch('t-down', 'down');
+  bindTouch('t-thr-up', 'throttleUp'); bindTouch('t-thr-dn', 'throttleDown');
+  const dropBtn = document.getElementById('t-drop');
+  if (dropBtn) dropBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); input.drop = true; startIfNeeded();
+  });
+  const startBtn = document.getElementById('start-btn');
+  if (startBtn) startBtn.addEventListener('click', startIfNeeded);
+
+  function startIfNeeded() {
+    if (state.phase === 'title' || state.phase === 'crashed' ||
+        state.phase === 'outoffuel' || state.phase === 'sunset' ||
+        state.phase === 'complete') {
+      if (state.phase === 'title') { state.phase = 'playing'; }
+      else { state = C.resetRun(state); }
+      document.getElementById('overlay').classList.add('hidden');
+    }
+  }
+
+  // ---- camera & projection ----
+  const FOCAL = (H / 2) / Math.tan(0.5 * 1.05); // ~60 deg vertical fov
+  let cam = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, rx: 0, ry: 0, rz: 0, ux: 0, uy: 0, uz: 1 };
+
+  function updateCamera() {
+    const p = state.plane;
+    const back = 33, up = 11;
+    const bx = -Math.sin(p.heading), bz = -Math.cos(p.heading);
+    const tx = p.x + bx * back, tz = p.z + bz * back, ty = p.y + up;
+    // Smooth follow.
+    cam.x += (tx - cam.x) * 0.12; cam.y += (ty - cam.y) * 0.12; cam.z += (tz - cam.z) * 0.12;
+    // Look at a point ahead of the plane.
+    const lx = p.x + Math.sin(p.heading) * 60, ly = p.y + Math.sin(p.pitch) * 30, lz = p.z + Math.cos(p.heading) * 60;
+    let fx = lx - cam.x, fy = ly - cam.y, fz = lz - cam.z;
+    const fl = Math.hypot(fx, fy, fz); fx /= fl; fy /= fl; fz /= fl;
+    // Right = forward x world-up(0,1,0); up = right x forward.
+    // (forward x up = (-fz, 0, fx); the mirrored sign flips the image.)
+    let rx = -fz, ry = 0, rz = fx; const rl = Math.hypot(rx, ry, rz) || 1; rx /= rl; ry /= rl; rz /= rl;
+    const ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
+    cam.fx = fx; cam.fy = fy; cam.fz = fz;
+    cam.rx = rx; cam.ry = ry; cam.rz = rz;
+    cam.ux = ux; cam.uy = uy; cam.uz = uz;
+    // Roll the camera a little with the plane for feel.
+    const roll = p.roll * 0.35, cr = Math.cos(roll), sr = Math.sin(roll);
+    const nrx = cam.rx * cr + cam.ux * sr, nry = cam.ry * cr + cam.uy * sr, nrz = cam.rz * cr + cam.uz * sr;
+    const nux = cam.ux * cr - cam.rx * sr, nuy = cam.uy * cr - cam.ry * sr, nuz = cam.uz * cr - cam.rz * sr;
+    cam.rx = nrx; cam.ry = nry; cam.rz = nrz; cam.ux = nux; cam.uy = nuy; cam.uz = nuz;
+  }
+
+  function project(x, y, z) {
+    const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
+    const cx = dx * cam.rx + dy * cam.ry + dz * cam.rz;
+    const cy = dx * cam.ux + dy * cam.uy + dz * cam.uz;
+    const cz = dx * cam.fx + dy * cam.fy + dz * cam.fz;
+    if (cz < 1.5) return null;
+    return { x: W / 2 + (cx * FOCAL) / cz, y: H / 2 - (cy * FOCAL) / cz, d: cz };
+  }
+
+  // ---- terrain colour by height / slope ----
+  function terrainColor(h, slope) {
+    if (h < 4) return '#c98f4e';            // beach sand
+    if (h < 45) return slope > 0.35 ? '#5d7a3a' : '#6f8f43'; // grass
+    if (h < 110) return '#4e6b34';           // high grass / scrub
+    if (h < 170) return '#6b5a4a';           // rock
+    return '#3d332c';                        // volcanic rock
+  }
+
+  // ---- scene assembly (painter's algorithm) ----
+  let tris = []; // {pts:[[x,y,z]x3], color, depth, glow?}
+  function pushTri(a, b, c, color) {
+    const pa = project(a[0], a[1], a[2]), pb = project(b[0], b[1], b[2]), pc = project(c[0], c[1], c[2]);
+    if (!pa || !pb || !pc) return;
+    tris.push({ x1: pa.x, y1: pa.y, x2: pb.x, y2: pb.y, x3: pc.x, y3: pc.y,
+      d: (pa.d + pb.d + pc.d) / 3, color });
+  }
+
+  function buildTerrain() {
+    const step = 120, half = 1200;
+    for (let gz = -half; gz < half; gz += step) {
+      for (let gx = -half; gx < half; gx += step) {
+        const h00 = C.terrainHeight(gx, gz), h10 = C.terrainHeight(gx + step, gz);
+        const h01 = C.terrainHeight(gx, gz + step), h11 = C.terrainHeight(gx + step, gz + step);
+        const mid = (h00 + h10 + h01 + h11) / 4;
+        const slope = Math.abs(h10 - h00) / step + Math.abs(h01 - h00) / step;
+        let col = terrainColor(mid, slope);
+        // Lava glow on Cinder Peak's cone.
+        const dc = Math.hypot(gx + step / 2 - 620, gz + step / 2 + 380);
+        if (dc < 150 && mid > 120) col = '#7a2e12';
+        pushTri([gx, h00, gz], [gx + step, h10, gz], [gx, h01, gz + step], col);
+        pushTri([gx + step, h10, gz], [gx + step, h11, gz + step], [gx, h01, gz + step], col);
+      }
+    }
+  }
+
+  function buildSea() {
+    // Sea as a grid of quads at y=0 under the terrain skirt. Dusky violet
+    // so the water reads as water against the orange sunset sky. (Grid, not
+    // one huge quad: quads behind the camera are culled one by one, so a
+    // single quad spanning behind the camera would vanish entirely.)
+    const prog = C.sunsetProgress(state);
+    const col = prog > 0.8 ? '#4a2a4e' : '#6e3a5f';
+    const step = 350, half = 1400;
+    for (let gz = -half; gz < half; gz += step) {
+      for (let gx = -half; gx < half; gx += step) {
+        pushTri([gx, -1, gz], [gx + step, -1, gz], [gx, -1, gz + step], col);
+        pushTri([gx + step, -1, gz], [gx + step, -1, gz + step], [gx, -1, gz + step], col);
+      }
+    }
+  }
+
+  function buildGates() {
+    for (let i = 0; i < C.GATES.length; i++) {
+      const g = C.GATES[i];
+      const passed = i < state.nextGate;
+      const next = i === state.nextGate;
+      if (passed) continue;
+      const col = g.refuel ? '#37e0a0' : (next ? '#ffd23e' : '#ff7a3c');
+      const R = 26; // gate ring radius, metres
+      // Ring: draw as a solid screen-space circle around the projected
+      // gate centre — readable at any distance, no dotted segments.
+      const pc = project(g.x, g.y, g.z);
+      if (pc) {
+        const rPx = Math.max(6, (R * FOCAL) / pc.d);
+        ctx.save();
+        ctx.strokeStyle = col; ctx.globalAlpha = next ? 0.95 : 0.55;
+        ctx.lineWidth = next ? 7 : 4;
+        ctx.beginPath(); ctx.arc(pc.x, pc.y, rPx, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = next ? 0.25 : 0.12;
+        ctx.lineWidth = next ? 16 : 10;
+        ctx.beginPath(); ctx.arc(pc.x, pc.y, rPx, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      // Beacon light above the next gate.
+      if (next) {
+        const bp = project(g.x, g.y + R + 26, g.z);
+        if (bp) {
+          ctx.save(); ctx.fillStyle = '#ffd23e'; ctx.globalAlpha = 0.9;
+          ctx.beginPath(); ctx.arc(bp.x, bp.y, 7, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        }
+      }
+    }
+  }
+
+  function buildDropStrips() {
+    for (let i = 0; i < C.CONTRACTS.length; i++) {
+      const c = C.CONTRACTS[i];
+      if (i < state.contractIndex) continue;
+      const h = C.terrainHeight(c.drop.x, c.drop.z);
+      const s = 42, active = i === state.contractIndex;
+      const col = active ? '#ffd23e' : '#8a8f96';
+      const corners = [
+        [c.drop.x - s, h + 2, c.drop.z - s], [c.drop.x + s, h + 2, c.drop.z - s],
+        [c.drop.x + s, h + 2, c.drop.z + s], [c.drop.x - s, h + 2, c.drop.z + s],
+      ];
+      pushTri(corners[0], corners[1], corners[2], col);
+      pushTri(corners[0], corners[2], corners[3], col);
+    }
+  }
+
+  function buildAshWall() {
+    const w = state.ashWall, half = 1200;
+    const col = 'rgba(58,44,40,0.55)';
+    // Two tall quads forming the moving storm front.
+    pushTri([w.x - 40, 0, -half], [w.x + 40, 0, -half], [w.x - 40, 420, -half], col);
+    pushTri([w.x + 40, 0, -half], [w.x + 40, 420, -half], [w.x - 40, 420, -half], col);
+    pushTri([w.x - 40, 0, half], [w.x + 40, 0, half], [w.x - 40, 420, half], col);
+    pushTri([w.x + 40, 0, half], [w.x + 40, 420, half], [w.x - 40, 420, half], col);
+    pushTri([w.x, 0, -half], [w.x, 0, half], [w.x, 420, -half], col);
+    pushTri([w.x, 0, half], [w.x, 420, half], [w.x, 420, -half], col);
+  }
+
+  // Low-poly courier plane, built from triangles in local space.
+  function buildPlane() {
+    const p = state.plane;
+    const ch = Math.cos(p.heading), sh = Math.sin(p.heading);
+    const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
+    const cr = Math.cos(p.roll), sr = Math.sin(p.roll);
+    function local(lx, ly, lz) {
+      // roll around forward axis, then pitch, then yaw; translate to plane.
+      let x = lx, y = ly * cr - lz * sr, z = ly * sr + lz * cr;
+      let y2 = y * cp - x * sp, x2 = y * sp + x * cp;
+      const wx = x2 * ch + z * sh, wz = -x2 * sh + z * ch;
+      return [p.x + wx, p.y + y2, p.z + wz];
+    }
+    const nose = local(0, 0, 14), tail = local(0, 1.5, -11);
+    const wl = local(-13, 0, -2), wr = local(13, 0, -2);
+    const tl = local(-4.5, 1.2, -11), tr = local(4.5, 1.2, -11);
+    const top = local(0, 2.6, -1), bot = local(0, -0.6, 0);
+    const body = '#e8542f', wing = '#f7c948', dark = '#7a2410', glass = '#7fe3ff';
+    pushTri(nose, wl, top, body); pushTri(nose, top, wr, body);
+    pushTri(nose, bot, wl, dark); pushTri(nose, wr, bot, dark);
+    pushTri(wl, tail, top, body); pushTri(wr, top, tail, body);
+    pushTri(tail, wl, bot, dark); pushTri(tail, bot, wr, dark);
+    pushTri(tl, tail, tr, wing); pushTri(nose, top, local(0, 1.2, 6), glass);
+    pushTri(wl, local(-13, 0, -5), tail, wing);
+    pushTri(wr, tail, local(13, 0, -5), wing);
+    // Engine glow dots at the wingtips.
+    for (const s of [-1, 1]) {
+      const e = project(...local(s * 13, 0, -4));
+      if (e) {
+        ctx.save(); ctx.fillStyle = '#ffcf5e'; ctx.globalAlpha = 0.95;
+        ctx.beginPath(); ctx.arc(e.x, e.y, 4, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+    }
+  }
+
+  function drawSky() {
+    const prog = C.sunsetProgress(state);
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    if (prog < 0.5) {
+      g.addColorStop(0, '#2b1a4d'); g.addColorStop(0.45, '#c94b2e');
+      g.addColorStop(0.75, '#ff8c42'); g.addColorStop(1, '#ffd23e');
+    } else {
+      g.addColorStop(0, '#1a1030'); g.addColorStop(0.5, '#7a2430');
+      g.addColorStop(0.8, '#c94b2e'); g.addColorStop(1, '#ff6b35');
+    }
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // Sun: low on the horizon, sinking as the timer runs out.
+    const sunY = H * (0.42 + prog * 0.22), sunX = W * 0.68;
+    const sg = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 130);
+    sg.addColorStop(0, 'rgba(255,236,170,1)');
+    sg.addColorStop(0.35, 'rgba(255,170,80,0.9)');
+    sg.addColorStop(1, 'rgba(255,110,50,0)');
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sunX, sunY, 130, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.arc(sunX, sunY, 34, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function drawClouds() {
+    for (const cl of clouds) {
+      const pr = project(cl.x, cl.y, cl.z);
+      if (!pr) continue;
+      const s = Math.max(10, cl.s * FOCAL / pr.d / 2.2);
+      ctx.save(); ctx.globalAlpha = 0.38; ctx.fillStyle = '#ffb37a';
+      ctx.beginPath(); ctx.ellipse(pr.x, pr.y, s, s * 0.32, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawParticles() {
+    for (const pt of particles) {
+      const pr = project(pt.x, pt.y, pt.z);
+      if (!pr) continue;
+      ctx.save(); ctx.globalAlpha = Math.max(0, pt.life) * 0.55;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath(); ctx.arc(pr.x, pr.y, Math.max(1, 2.2 * FOCAL / pr.d / 8), 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawTris() {
+    tris.sort((a, b) => b.d - a.d);
+    for (const t of tris) {
+      ctx.fillStyle = t.color;
+      ctx.beginPath();
+      ctx.moveTo(t.x1, t.y1); ctx.lineTo(t.x2, t.y2); ctx.lineTo(t.x3, t.y3);
+      ctx.closePath(); ctx.fill();
+    }
+    tris.length = 0;
+  }
+
+  // ---- HUD ----
+  const el = (id) => document.getElementById(id);
+  function updateHUD() {
+    const p = state.plane;
+    el('hud-alt').textContent = Math.round(p.y * 3.28) + ' ft';
+    el('hud-spd').textContent = Math.round(p.speed * 1.94) + ' kt';
+    el('hud-hdg').textContent = String(C.headingDegrees(state)).padStart(3, '0') + '°';
+    el('hud-fuel').textContent = Math.round(state.fuel) + '%';
+    el('hud-fuel').className = state.fuel < 25 ? 'warn' : '';
+    el('hud-time').textContent = C.formatTime(state.timeLeft);
+    el('hud-time').className = state.timeLeft < 60 ? 'warn' : '';
+    el('hud-score').textContent = String(state.score);
+    el('hud-combo').textContent = state.combo > 1 ? 'COMBO x' + state.combo : '';
+    el('hud-gates').textContent = state.gatesPassed + '/9 gates';
+    const c = C.activeContract(state);
+    el('hud-contract').textContent = c ? '▸ ' + c.name + ' → ' + c.label : 'All contracts delivered!';
+    el('hud-wind').textContent = 'Wind ' + Math.round(Math.hypot(state.wind.x, state.wind.z) * 1.94) + ' kt' +
+      (state.inAsh ? '  ⚠ ASH WALL!' : '');
+    el('hud-wind').className = state.inAsh ? 'warn' : '';
+    el('hud-msg').textContent = state.message;
+    el('hud-sunset').style.width = (C.sunsetProgress(state) * 100) + '%';
+    // Fuel bar + throttle bar.
+    el('fuel-bar').style.width = state.fuel + '%';
+    el('thr-bar').style.width = Math.round(p.throttle * 100) + '%';
+    // Overlay screens.
+    const ov = el('overlay');
+    if (state.phase === 'title' && shot !== 'title') {
+      ov.classList.remove('hidden');
+      el('ov-title').textContent = 'EMBER SKY COURIER';
+      el('ov-sub').textContent = '12 islands · 9 storm gates · 5 cargo drops · 1 sunset';
+      el('ov-body').textContent = 'Pilot Mara Vela. Harbor Control is watching. Fly the gates in order, drop cargo on the lit strips, refuel at the green rings — and beat the sunset.';
+      el('start-btn').textContent = '▶ TAKE OFF';
+    } else if (state.phase === 'title' && shot === 'title') {
+      ov.classList.remove('hidden');
+      el('ov-title').textContent = 'EMBER SKY COURIER';
+      el('ov-sub').textContent = '12 islands · 9 storm gates · 5 cargo drops · 1 sunset';
+      el('ov-body').textContent = 'Pilot Mara Vela — Harbor Control: sunset in 5:00. Press ENTER to take off.';
+      el('start-btn').textContent = '▶ TAKE OFF';
+    } else if (state.phase !== 'playing') {
+      ov.classList.remove('hidden');
+      const titles = { crashed: 'CRASHED', outoffuel: 'OUT OF FUEL', sunset: 'SUNSET', complete: 'ALL CONTRACTS DELIVERED!' };
+      el('ov-title').textContent = titles[state.phase] || state.phase.toUpperCase();
+      el('ov-sub').textContent = C.scoreBreakdown(state);
+      el('ov-body').textContent = state.events[state.events.length - 1] || '';
+      el('start-btn').textContent = '↻ FLY AGAIN';
+    } else {
+      ov.classList.add('hidden');
+    }
+  }
+
+  // Expose a tiny debug hook for screenshots / graders: current phase + score.
+  window.EmberGame = {
+    getState: () => state,
+    getShot: () => shot,
+    start: startIfNeeded,
+  };
+
+  // Pause the clock while the tab is hidden so the sunset timer is fair.
+  document.addEventListener('visibilitychange', () => { last = performance.now(); });
+
+  // ---- main loop ----
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (state.phase === 'playing') {
+      C.update(state, input, dt);
+      input.drop = false;
+      // Engine trail: 3 dots per wingtip, interpolated along the flight
+      // path so the contrail reads as a continuous glowing line.
+      const p = state.plane;
+      const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
+      for (const s of [-1, 1]) {
+        for (let k = 0; k < 3; k++) {
+          particles.push({
+            x: p.x - fx * (12 + k * 1.6) + s * 12 * Math.cos(p.heading),
+            y: p.y, z: p.z - fz * (12 + k * 1.6) - s * 12 * Math.sin(p.heading),
+            life: 1.0, color: '#ffcf5e',
+          });
+        }
+      }
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      particles[i].life -= dt * 1.4;
+      if (particles[i].life <= 0) particles.splice(i, 1);
+    }
+    if (particles.length > 220) particles.splice(0, particles.length - 220);
+    updateCamera();
+    drawSky();
+    buildSea();
+    buildTerrain();
+    buildAshWall();
+    buildDropStrips();
+    drawTris();
+    drawClouds();
+    buildGates();
+    buildPlane();
+    drawParticles();
+    // Ash-wall vignette warning.
+    if (state.inAsh && state.phase === 'playing') {
+      ctx.save(); ctx.strokeStyle = 'rgba(255,90,40,0.85)'; ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, W - 10, H - 10); ctx.restore();
+    }
+    updateHUD();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();

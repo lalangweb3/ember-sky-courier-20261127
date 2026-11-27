@@ -1,0 +1,51 @@
+# EMBER SKY COURIER — 12 islands, 9 storm gates, 5 cargo drops, 1 sunset
+
+[![make.fun · best-flight-game-20261126-0057](https://make.fun/badge/best-flight-game-20261126-0057.svg)](https://make.fun/bounty/best-flight-game-20261126-0057?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261126-0057)
+[![rank](https://make.fun/badge/best-flight-game-20261126-0057/lalangweb3/ember-sky-courier-20261127/rank.svg)](https://make.fun/bounty/best-flight-game-20261126-0057/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261126-0057)
+[![reward](https://make.fun/badge/best-flight-game-20261126-0057/lalangweb3/ember-sky-courier-20261127/reward.svg)](https://make.fun/bounty/best-flight-game-20261126-0057?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261126-0057)
+
+A 3D courier flight game over a volcanic archipelago at sunset. Pilot **Mara Vela** flies for **Harbor Control**: thread 9 glowing storm gates in order, drop 3 tiers of cargo (parcel → medicine → rescue beacon) on the lit strips, refuel at the green rings, and beat the sunset — while gusty wind pushes the plane and **The Ash Wall**, a moving storm front, sweeps across the islands.
+
+Built with a hand-written software 3D renderer in vanilla JavaScript — no libraries, no CDN, no network. Runs offline in any desktop browser from static files.
+
+## How to run
+
+```sh
+node main.ts        # validates files, runs core tests, writes out/summary.json
+```
+
+Then open `game/index.html` in a browser (or serve the `game/` folder with any static server).
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| Arrows / WASD | Pitch & turn |
+| Shift | Throttle up |
+| Ctrl / C | Throttle down |
+| Space | Drop cargo over a lit strip |
+| Enter | Take off / fly again |
+
+Touch buttons (◀ ▶ ▲ ▼ THR± DROP) appear on coarse-pointer devices.
+
+## Systems
+
+1. **Gate chain combo** — consecutive rings multiply the payout (100 × (1 + combo)).
+2. **Cargo contracts, 3 tiers** — parcel (+250), medicine (+500), rescue beacon (+900).
+3. **Fuel** — drains faster at high throttle and inside the Ash Wall; green refuel rings restore +55.
+4. **Wind + The Ash Wall** — gusts push the plane; the storm front drifts across the map, drains fuel, and drags the plane down.
+
+HUD: altitude, speed, heading, fuel, sunset timer, score, combo, active contract, wind / Ash Wall warning — plus glowing instruments and a sunset progress bar.
+
+## Tests & screenshots
+
+```sh
+node test/test-core.js   # pure-logic tests (Node)
+node scripts/shot.js     # 4 headless-Chrome screenshots into screenshots/
+```
+
+Screenshots: `01-title.png` (title), `02-gates.png` (mid-flight gates), `03-drop.png` (cargo drop), `04-sunset.png` (sunset end screen).
+
+## License
+
+MIT — see [LICENSE](LICENSE).

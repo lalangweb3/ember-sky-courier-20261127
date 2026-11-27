@@ -1,0 +1,122 @@
+// EMBER SKY COURIER — Node tests for game/core.js (pure logic).
+// Run: node test/test-core.js   (exit 0 = PASS)
+'use strict';
+const C = require('../game/core.js');
+
+let passed = 0, failed = 0;
+function check(name, cond) {
+  if (cond) { passed++; console.log('  PASS ' + name); }
+  else { failed++; console.log('  FAIL ' + name); }
+}
+function approx(a, b, eps) { return Math.abs(a - b) <= eps; }
+
+const S = () => { const s = C.createState(); s.phase = 'playing'; return s; };
+
+// --- terrain ---
+check('terrain: sea level is 0 far from islands', C.terrainHeight(0, -1400) === 0 || C.terrainHeight(0, -1400) < 12);
+check('terrain: Cinder Peak is high', C.terrainHeight(620, -380) > 150);
+check('terrain: deterministic', C.terrainHeight(123, -456) === C.terrainHeight(123, -456));
+check('terrain: 12 islands defined', C.ISLANDS.length === 12);
+
+// --- gates & scoring ---
+check('gates: 9 in the chain', C.GATES.length === 9);
+check('gateScore: combo multiplies', C.gateScore(0) === 100 && C.gateScore(2) === 300 && C.gateScore(4) === 500);
+{
+  const s = S();
+  const g = C.GATES[0];
+  s.plane.x = g.x; s.plane.y = g.y; s.plane.z = g.z;
+  C.update(s, {}, 0.016);
+  check('gate: flying through ring 1 scores +100', s.score === 100 && s.gatesPassed === 1 && s.nextGate === 1);
+  check('gate: combo increments', s.combo === 1);
+  const g2 = C.GATES[1];
+  s.plane.x = g2.x; s.plane.y = g2.y; s.plane.z = g2.z;
+  C.update(s, {}, 0.016);
+  check('gate: ring 2 pays combo price 200', s.score === 300 && s.combo === 2);
+}
+{
+  // Refuel ring (gate 3, index 2) restores fuel.
+  const s = S();
+  s.fuel = 20; s.nextGate = 2; s.gatesPassed = 2;
+  const g = C.GATES[2];
+  s.plane.x = g.x; s.plane.y = g.y; s.plane.z = g.z;
+  C.update(s, {}, 0.016);
+  check('gate: refuel ring restores fuel', s.fuel > 20 && s.fuel <= 100);
+}
+
+// --- fuel ---
+{
+  const s = S();
+  s.plane.throttle = 1;
+  const f0 = s.fuel;
+  for (let i = 0; i < 60; i++) C.update(s, {}, 0.016);
+  check('fuel: full throttle drains fuel', s.fuel < f0);
+  const s2 = S();
+  s2.fuel = 0.01; s2.plane.throttle = 1; s2.plane.y = 200;
+  C.update(s2, {}, 0.5);
+  check('fuel: empty tank ends the run outoffuel', s2.phase === 'outoffuel');
+}
+
+// --- contracts / cargo drop ---
+check('contracts: 3 tiers parcel->medicine->beacon',
+  C.CONTRACTS.length === 3 && C.CONTRACTS[0].id === 'parcel' && C.CONTRACTS[2].id === 'beacon');
+{
+  const s = S();
+  const c = C.CONTRACTS[0];
+  s.plane.x = c.drop.x; s.plane.z = c.drop.z;
+  s.plane.y = C.terrainHeight(c.drop.x, c.drop.z) + 40;
+  C.update(s, { drop: true }, 0.016);
+  check('drop: on-strip low drop delivers parcel +250', s.score === 250 && s.contractsDone === 1);
+  check('drop: next contract is medicine', C.activeContract(s).id === 'medicine');
+}
+{
+  const s = S();
+  s.plane.x = 0; s.plane.z = 0; s.plane.y = 200; // nowhere near the strip
+  C.update(s, { drop: true }, 0.016);
+  check('drop: off-strip drop scores nothing', s.score === 0 && s.contractsDone === 0);
+}
+
+// --- wind & ash wall ---
+{
+  const w1 = C.windAt(10), w2 = C.windAt(10);
+  check('wind: deterministic at same time', w1.x === w2.x && w1.z === w2.z);
+  const s = S();
+  const x0 = s.plane.x;
+  C.update(s, {}, 1); // dt clamped to 0.05 inside update; wall still moves
+  check('ash wall: moves over time', s.ashWall.x > -1100);
+  check('ash wall: inAsh flag is boolean', typeof s.inAsh === 'boolean');
+}
+
+// --- crash & sunset ---
+{
+  const s = S();
+  s.plane.x = 620; s.plane.z = -380; s.plane.y = 30; // inside Cinder Peak
+  C.update(s, {}, 0.016);
+  check('crash: flying into a volcano ends the run', s.phase === 'crashed');
+}
+{
+  const s = S();
+  s.timeLeft = 0.01; s.plane.y = 200;
+  C.update(s, {}, 0.016);
+  check('sunset: timer expiry ends the run', s.phase === 'sunset');
+}
+{
+  const s = S();
+  check('sunsetProgress: starts at 0', C.sunsetProgress(s) === 0);
+  s.timeLeft = 150;
+  check('sunsetProgress: halfway at 150s left', approx(C.sunsetProgress(s), 0.5, 0.001));
+}
+
+// --- helpers ---
+check('heading: north is 0/360', C.headingDegrees({ plane: { heading: 0 } }) === 0);
+check('formatTime: 5:00 at start', C.formatTime(300) === '5:00');
+check('formatTime: 0:07 near the end', C.formatTime(7) === '0:07');
+check('scoreBreakdown: mentions gates and score', C.scoreBreakdown(S()).includes('Gates 0/9'));
+{
+  const s = S(); s.score = 999; s.phase = 'crashed';
+  const r = C.resetRun(s);
+  check('resetRun: fresh playing state', r.phase === 'playing' && r.score === 0 && r.fuel === 100);
+}
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+if (failed > 0) process.exit(1);
+console.log('CORE TESTS PASS');
