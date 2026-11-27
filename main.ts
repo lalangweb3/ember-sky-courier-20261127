@@ -101,13 +101,14 @@ function main(): void {
   );
   const summary = {
     game: 'EMBER SKY COURIER',
-    version: 'v3 — Ember Gale + Beacon Spire + Delivery Streak',
+    version: 'v4 — Ember Whale + Ember Shards',
     competition: 'best-flight-game-20261126-0057',
     pilot: 'Mara Vela',
     dispatcher: 'Harbor Control',
     filesChecked: files.length,
     screenshotsBytes: shotBytes,
     ownerWalletPresent: typeof owner.wallet === 'string' && owner.wallet.length > 0,
+    v4Features: ['Ember Whale (colossal glowing whale breaches ~every 50s, wake-ring +50 Whale Blessing once per breach + 6s x1.35 speed boost)', 'Ember Shards (10 glowing shards along the route, +15 each, all 10 earns the EMBER MASTER badge)'],
     v3Features: ['Ember Gale (ash-storm gust front, sideways push, every ~40s)', 'Beacon Spire lighthouse + rotating beam (+25 once per sweep)', 'Delivery Streak multiplier x1/x2/x3, reset on a missed gate'],
     v2Features: ['Sunset Flare (gate points x2)', 'Harbor Rank Rookie/Sky Runner/Ember Ace', 'speed lines + smoother camera'],
     checksPassed: failed === 0,

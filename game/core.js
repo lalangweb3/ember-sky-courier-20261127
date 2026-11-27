@@ -75,6 +75,28 @@ const GALE = { firstIn: 40, duration: 10, cooldown: 40, pushX: 14, pushZ: 8 };
 // warm beam sweeps the sky. Flying through the beam scores +25, at most
 // once per sweep (one full rotation).
 const BEACON = { x: 0, z: 0, height: 88, period: 12, bonus: 25, maxDist: 500 };
+// Ember Whale — v4 named event #3: a colossal glowing ember-whale that
+// breaches across the sky on a timer. First breach ~50s in, visible arc
+// ~12s, then roughly every 50s. Flying through its golden wake-ring
+// scores +50 ("Whale Blessing"), at most once per breach, plus a brief
+// speed boost (x1.35 for 6s).
+const WHALE = { firstIn: 50, duration: 12, cooldown: 50, bonus: 50, boost: 1.35, boostSeconds: 6, wakeRadius: 70 };
+// Ember Shards — v4 progression: 10 glowing shards strung along the
+// route. +15 each; collecting all 10 earns the EMBER MASTER badge.
+const SHARDS = [
+  { x: 120,  y: 150, z: -180 },
+  { x: 300,  y: 180, z: -340 },
+  { x: 620,  y: 300, z: -380 },
+  { x: 500,  y: 160, z: 0 },
+  { x: 200,  y: 140, z: 300 },
+  { x: -300, y: 180, z: 480 },
+  { x: -700, y: 180, z: 300 },
+  { x: -650, y: 200, z: -300 },
+  { x: -200, y: 190, z: -650 },
+  { x: 60,   y: 200, z: -880 },
+];
+const SHARD_VALUE = 15;
+const SHARD_RADIUS = 40;
 // Harbor Rank — v2 progression, advances with cargo deliveries.
 const HARBOR_RANKS = [
   { name: 'Rookie', minDeliveries: 0 },
@@ -112,6 +134,37 @@ function beaconInBeam(state) {
   let diff = Math.abs(toPlane - state.beacon.angle);
   if (diff > Math.PI) diff = 2 * Math.PI - diff;
   return diff < 0.25;
+}
+
+// v4: Ember Whale helpers.
+function whaleActive(state) {
+  return !!(state.whale && state.whale.active);
+}
+// Whale position along its breach arc: sweeps west -> east across the
+// sky, rising then falling. The golden wake-ring trails slightly behind it.
+function whalePos(state) {
+  const w = state.whale || { arc: 0 };
+  const a = w.arc || 0;
+  const x = -1100 + a * 2200;
+  const y = 280 + Math.sin(a * Math.PI) * 160;
+  const z = -200;
+  const wa = Math.max(0, a - 0.06);
+  return {
+    x, y, z,
+    wake: { x: -1100 + wa * 2200, y: 280 + Math.sin(wa * Math.PI) * 160, z: -200 },
+  };
+}
+function whaleInWake(state) {
+  const wp = whalePos(state);
+  const p = state.plane;
+  return dist3(p.x, p.y, p.z, wp.wake.x, wp.wake.y, wp.wake.z) < WHALE.wakeRadius;
+}
+// v4: Ember Shards helpers.
+function shardsTaken(state) {
+  return (state.shards || []).filter(Boolean).length;
+}
+function emberMaster(state) {
+  return shardsTaken(state) >= SHARDS.length;
 }
 
 // 3 cargo contracts, tiered: parcel -> medicine -> rescue beacon.
@@ -156,6 +209,10 @@ function createState() {
     gale: { active: false, timer: 0, nextIn: GALE.firstIn },
     beacon: { angle: 0, sweep: 0, claimedSweep: -1 },
     streak: 0,          // consecutive deliveries without missing a gate
+    // v4: Ember Whale state + Ember Shards (10 booleans, false = uncollected).
+    // Whale: first breach 50s in, visible arc 12s, then every 50s.
+    whale: { active: false, timer: 0, nextIn: WHALE.firstIn, arc: 0, claimed: false, boostTimer: 0 },
+    shards: SHARDS.map(() => false),
     gateNear: false,    // plane is close to the next gate but not through it
     message: 'Harbor Control: Mara, sunset in 5:00. Gates are lit — fly safe.',
     messageTimer: 0,
@@ -240,6 +297,63 @@ function updateBeacon(state) {
   }
 }
 
+// v4: Ember Whale breach cycle — same shape as Flare/Gale, own timer.
+// While breaching, the arc advances 0 -> 1 across the sky; flying
+// through the golden wake-ring scores +50 once per breach and grants a
+// 6s speed boost (x1.35 on target speed).
+function updateWhale(state, dt) {
+  const w = state.whale;
+  if (!w) return;
+  if (w.active) {
+    w.timer -= dt;
+    w.arc = 1 - Math.max(0, w.timer) / WHALE.duration;
+    if (w.timer <= 0) {
+      w.active = false; w.timer = 0; w.nextIn = WHALE.cooldown; w.arc = 0;
+      state.events.push('The Ember Whale dove back into the ash clouds.');
+    }
+  } else {
+    w.nextIn -= dt;
+    if (w.nextIn <= 0) {
+      w.active = true; w.timer = WHALE.duration; w.arc = 0; w.claimed = false;
+      state.message = '🐋 EMBER WHALE! Fly through its golden wake for +50!';
+      state.messageTimer = 4;
+      state.events.push('EMBER WHALE breached the sky — its golden wake glows!');
+    }
+  }
+  if (w.active && !w.claimed && whaleInWake(state)) {
+    w.claimed = true;
+    w.boostTimer = WHALE.boostSeconds;
+    state.score += WHALE.bonus;
+    state.message = '🐋 WHALE BLESSING! +' + WHALE.bonus + '  Speed boost 6s!';
+    state.messageTimer = 3.5;
+    state.events.push(state.message);
+  }
+  if (w.boostTimer > 0) w.boostTimer -= dt;
+}
+
+// v4: Ember Shards — fly within 40m of a shard to collect it (+15).
+// All 10 earns the EMBER MASTER badge.
+function updateShards(state) {
+  if (!state.shards) return;
+  const p = state.plane;
+  for (let i = 0; i < SHARDS.length; i++) {
+    if (state.shards[i]) continue;
+    const s = SHARDS[i];
+    if (dist3(p.x, p.y, p.z, s.x, s.y, s.z) < SHARD_RADIUS) {
+      state.shards[i] = true;
+      state.score += SHARD_VALUE;
+      const n = shardsTaken(state);
+      state.message = '◆ EMBER SHARD +' + SHARD_VALUE + '  (' + n + '/10)' +
+        (n >= SHARDS.length ? '  ★ EMBER MASTER!' : '');
+      state.messageTimer = 3;
+      state.events.push(state.message);
+      if (n >= SHARDS.length) {
+        state.events.push('EMBER MASTER — all 10 Ember Shards collected!');
+      }
+    }
+  }
+}
+
 function update(state, input, dt) {
   if (state.phase !== 'playing') return state;
   if (dt <= 0) return state;
@@ -255,6 +369,10 @@ function update(state, input, dt) {
   updateGale(state, dt);
   updateBeacon(state);
 
+  // --- v4: Ember Whale breach + Ember Shards collection ---
+  updateWhale(state, dt);
+  updateShards(state);
+
   // --- wind & The Ash Wall ---
   state.wind = windAt(state.time);
   state.ashWall.x += state.ashWall.speed * dt;
@@ -264,7 +382,10 @@ function update(state, input, dt) {
   // --- throttle / speed ---
   if (input.throttleUp) p.throttle = clamp(p.throttle + dt * 0.45, 0, 1);
   if (input.throttleDown) p.throttle = clamp(p.throttle - dt * 0.45, 0, 1);
-  const targetSpeed = WORLD.minSpeed + p.throttle * (WORLD.maxSpeed - WORLD.minSpeed);
+  const targetSpeedBase = WORLD.minSpeed + p.throttle * (WORLD.maxSpeed - WORLD.minSpeed);
+  // v4: Whale Blessing speed boost — x1.35 while the boost timer runs.
+  const targetSpeed = (state.whale && state.whale.boostTimer > 0)
+    ? targetSpeedBase * WHALE.boost : targetSpeedBase;
   p.speed += (targetSpeed - p.speed) * Math.min(1, dt * 0.9);
 
   // --- steering: yaw, pitch, roll ---
@@ -438,6 +559,8 @@ function resetRun(state) {
 function scoreBreakdown(state) {
   return 'Gates ' + state.gatesPassed + '/9  ·  Drops ' + state.dropsDone +
     '/3  ·  Best combo x' + state.bestCombo + '  ·  Streak x' + streakMult(state) +
+    '  ·  Shards ' + shardsTaken(state) + '/10' +
+    (emberMaster(state) ? '  ·  ★ EMBER MASTER' : '') +
     '  ·  Rank ' + harborRank(state) + '  ·  Score ' + state.score;
 }
 
@@ -445,17 +568,23 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     WORLD, ISLANDS, GATES, CONTRACTS, FLARE, HARBOR_RANKS,
     GALE, BEACON,
+    WHALE, SHARDS, SHARD_VALUE, SHARD_RADIUS,
     createState, update, terrainHeight, windAt, gateScore,
     headingDegrees, formatTime, activeContract, nearestIslandName, clamp,
     sunsetProgress, resetRun, scoreBreakdown, harborRank, flareActive, updateFlare,
     galeActive, updateGale, streakMult, beaconAngleAt, beaconInBeam, updateBeacon,
+    whaleActive, whalePos, whaleInWake, updateWhale, updateShards,
+    shardsTaken, emberMaster,
   };
 }
 if (typeof window !== 'undefined') window.EmberCore = {
   WORLD, ISLANDS, GATES, CONTRACTS, FLARE, HARBOR_RANKS,
   GALE, BEACON,
+  WHALE, SHARDS, SHARD_VALUE, SHARD_RADIUS,
   createState, update, terrainHeight, windAt, gateScore,
   headingDegrees, formatTime, activeContract, nearestIslandName, clamp,
   sunsetProgress, resetRun, scoreBreakdown, harborRank, flareActive, updateFlare,
   galeActive, updateGale, streakMult, beaconAngleAt, beaconInBeam, updateBeacon,
+  whaleActive, whalePos, whaleInWake, updateWhale, updateShards,
+  shardsTaken, emberMaster,
 };

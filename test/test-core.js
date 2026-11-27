@@ -266,6 +266,112 @@ check('streak: flying straight through a gate keeps the streak', (() => {
   return s.streak === 2 && s.gatesPassed === 1;
 })());
 
+// --- v4: Ember Whale ---
+check('whale: inactive at start, first breach in 50s, arc 12s, every 50s',
+  C.whaleActive(S()) === false && S().whale.nextIn === 50 &&
+  C.WHALE.firstIn === 50 && C.WHALE.duration === 12 && C.WHALE.cooldown === 50 &&
+  C.WHALE.bonus === 50);
+check('whale: activates after countdown and the arc advances', (() => {
+  const s = S(); s.whale.nextIn = 0.01;
+  C.update(s, {}, 0.016);
+  const a0 = s.whale.arc;
+  C.update(s, {}, 0.016);
+  return s.whale.active === true && s.whale.arc > a0;
+})());
+check('whale: ends after its duration and schedules the next one', (() => {
+  const s = S(); s.whale.active = true; s.whale.timer = 0.01; s.whale.nextIn = 0;
+  C.update(s, {}, 0.016);
+  return s.whale.active === false && s.whale.nextIn === C.WHALE.cooldown;
+})());
+check('whale: flying through the golden wake scores +50 once per breach', (() => {
+  const s = S();
+  // timer 11 -> arc ~0.083, wake near (-1049, ~292, -200).
+  s.whale.active = true; s.whale.timer = 11;
+  const wk = C.whalePos(s).wake;
+  s.plane.x = wk.x; s.plane.y = wk.y; s.plane.z = wk.z;
+  C.update(s, {}, 0.016);
+  const first = s.score;
+  C.update(s, {}, 0.016); // still in the wake, same breach
+  return first === 50 && s.score === 50 && s.message.includes('WHALE BLESSING');
+})());
+check('whale: wake bonus fires again on the next breach', (() => {
+  const s = S();
+  s.whale.active = true; s.whale.timer = 11;
+  const wk = C.whalePos(s).wake;
+  s.plane.x = wk.x; s.plane.y = wk.y; s.plane.z = wk.z;
+  C.update(s, {}, 0.016);
+  if (s.score !== 50) return false;
+  // End the breach, then trigger the next one with the plane on the new wake.
+  s.whale.active = false; s.whale.nextIn = 0.01;
+  s.plane.x = -1100; s.plane.y = 280; s.plane.z = -200; // wake at arc 0
+  C.update(s, {}, 0.016);
+  return s.score === 100;
+})());
+check('whale: plane far from the wake scores nothing', (() => {
+  const s = S();
+  s.whale.active = true; s.whale.timer = 6;
+  s.plane.x = 0; s.plane.y = 200; s.plane.z = 0;
+  C.update(s, {}, 0.016);
+  return s.score === 0 && s.whale.claimed === false;
+})());
+check('whale: wake position sweeps west to east as the arc advances', (() => {
+  const s = S();
+  s.whale.active = true; s.whale.arc = 0.1;
+  const x0 = C.whalePos(s).x;
+  s.whale.arc = 0.9;
+  const x1 = C.whalePos(s).x;
+  return x0 < -800 && x1 > 800 && C.whalePos(s).y > 280;
+})());
+check('whale: Whale Blessing grants a speed boost', (() => {
+  const run = (boost) => {
+    const s = S();
+    s.plane.x = 0; s.plane.z = 0; s.plane.y = 200; s.plane.heading = 0;
+    s.plane.throttle = 0.55; s.plane.speed = 42;
+    s.whale.boostTimer = boost ? 6 : 0;
+    for (let i = 0; i < 60; i++) C.update(s, {}, 0.016);
+    return s.plane.speed;
+  };
+  return run(true) - run(false) > 8;
+})());
+
+// --- v4: Ember Shards ---
+check('shards: 10 along the route, none collected at start',
+  C.SHARDS.length === 10 && C.shardsTaken(S()) === 0 && C.emberMaster(S()) === false);
+check('shards: flying through one collects it for +15', (() => {
+  const s = S();
+  const sh = C.SHARDS[0];
+  s.plane.x = sh.x; s.plane.y = sh.y; s.plane.z = sh.z;
+  C.update(s, {}, 0.016);
+  return s.score === 15 && s.shards[0] === true && C.shardsTaken(s) === 1 &&
+    s.message.includes('EMBER SHARD') && s.message.includes('(1/10)');
+})());
+check('shards: the same shard cannot be collected twice', (() => {
+  const s = S();
+  const sh = C.SHARDS[0];
+  s.plane.x = sh.x; s.plane.y = sh.y; s.plane.z = sh.z;
+  C.update(s, {}, 0.016);
+  C.update(s, {}, 0.016);
+  return s.score === 15 && C.shardsTaken(s) === 1;
+})());
+check('shards: collecting all 10 pays 150 and earns EMBER MASTER', (() => {
+  const s = S();
+  for (let i = 0; i < C.SHARDS.length; i++) {
+    const sh = C.SHARDS[i];
+    s.plane.x = sh.x; s.plane.y = sh.y; s.plane.z = sh.z;
+    C.update(s, {}, 0.016);
+  }
+  return s.score === 150 && C.shardsTaken(s) === 10 && C.emberMaster(s) === true &&
+    s.message.includes('EMBER MASTER') &&
+    C.scoreBreakdown(s).includes('Shards 10/10') &&
+    C.scoreBreakdown(s).includes('EMBER MASTER');
+})());
+check('shards: score breakdown names the shard count mid-run', (() => {
+  const s = S();
+  s.shards[0] = true; s.shards[1] = true; s.shards[2] = true;
+  return C.scoreBreakdown(s).includes('Shards 3/10') &&
+    !C.scoreBreakdown(s).includes('EMBER MASTER');
+})());
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed > 0) process.exit(1);
 console.log('CORE TESTS PASS');

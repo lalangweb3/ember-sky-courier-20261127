@@ -1,10 +1,15 @@
-# EMBER SKY COURIER — 12 islands, 9 storm gates, 5 cargo drops, 1 sunset
+# EMBER SKY COURIER — 12 islands, 9 storm gates, 5 cargo drops, 10 ember shards, 1 whale, 1 sunset
 
 [![make.fun · best-flight-game-20261126-0057](https://make.fun/badge/best-flight-game-20261126-0057.svg)](https://make.fun/bounty/best-flight-game-20261126-0057?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261126-0057)
 [![rank](https://make.fun/badge/best-flight-game-20261126-0057/lalangweb3/ember-sky-courier-20261127/rank.svg)](https://make.fun/bounty/best-flight-game-20261126-0057/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261126-0057)
 [![reward](https://make.fun/badge/best-flight-game-20261126-0057/lalangweb3/ember-sky-courier-20261127/reward.svg)](https://make.fun/bounty/best-flight-game-20261126-0057?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261126-0057)
 
 A 3D courier flight game over a volcanic archipelago at sunset. Pilot **Mara Vela** flies for **Harbor Control**: thread 9 glowing storm gates in order, drop 3 tiers of cargo (parcel → medicine → rescue beacon) on the lit strips, refuel at the green rings, and beat the sunset — while gusty wind pushes the plane and **The Ash Wall**, a moving storm front, sweeps across the islands.
+
+## v4 — what's new
+
+- **Ember Whale (new named event #3)** — a colossal glowing ember-whale, the Leviathan of the Ash Sky, breaches across the sky on a timer (first breach ~50s in, visible arc ~12s, then roughly every 50s). Golden body, ember trail, and a golden wake-ring: fly through the wake for **+50 Whale Blessing**, at most once per breach, plus a **6s speed boost (x1.35)** — with a full-width **🐋 EMBER WHALE — FLY THROUGH ITS GOLDEN WAKE! +50** banner and a HUD callout.
+- **Ember Shards** — **10 glowing shards** strung along the route (visible sparkle, HUD counter **◆ SHARDS n/10**), **+15 each**. Collecting all 10 earns the **★ EMBER MASTER** badge, shown on the end screen and in the score breakdown.
 
 ## v3 — what's new
 

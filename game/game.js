@@ -40,6 +40,9 @@
       state.plane.heading = Math.PI; state.plane.speed = 40;
       state.beacon.angle = 1.57; // beam due +x, square to the camera
       state.gale.active = false; state.gale.nextIn = 12;
+      // v4: Ember Whale mid-breach across the sky behind the title —
+      // the showpiece: golden body, ember trail, wake-ring visible.
+      state.whale.active = true; state.whale.timer = 6; state.whale.arc = 0.45;
     } else if (shot === 'mid') {
       state.phase = 'playing';
       state.plane.x = 280; state.plane.y = 250; state.plane.z = -300;
@@ -53,7 +56,10 @@
       // v3: Ember Gale ALSO blowing — amber wash + warning banner.
       state.gale.active = true; state.gale.timer = 6;
       state.beacon.angle = 2.0;
-      state.message = '🌪 EMBER GALE — HOLD YOUR LINE!  Gate 2/9 cleared! +400  COMBO x2  FLARE x2';
+      // v4: Ember Whale ALSO breaching + 2 shards already collected.
+      state.whale.active = true; state.whale.timer = 7; state.whale.arc = 0.55;
+      state.shards[0] = true; state.shards[1] = true;
+      state.message = '🌪 EMBER GALE — HOLD YOUR LINE!  🐋 EMBER WHALE — FLY THE WAKE!  Gate 2/9 cleared! +400  COMBO x2  FLARE x2';
       state.messageTimer = 9;
     } else if (shot === 'drop') {
       state.phase = 'playing';
@@ -69,7 +75,10 @@
       // v3: streak x2 after back-to-back deliveries — big in the HUD.
       state.streak = 2;
       state.beacon.angle = 0.7;
-      state.message = 'Cargo delivered: Parcel — Ember Isle  +250  STREAK x2  ★ SKY RUNNER!';
+      // v4: 4 shards collected on the way to the drop — HUD shows 4/10.
+      state.shards[0] = true; state.shards[1] = true;
+      state.shards[2] = true; state.shards[3] = true;
+      state.message = 'Cargo delivered: Parcel — Ember Isle  +250  STREAK x2  ◆ SHARD 4/10  ★ SKY RUNNER!';
       state.messageTimer = 9;
     } else if (shot === 'end') {
       state.phase = 'sunset';
@@ -85,7 +94,12 @@
       state.gale.active = true; state.gale.timer = 5;
       state.streak = 2;
       state.beacon.angle = 0.6;
-      state.message = 'The sun set over the archipelago. Score kept: 2140.';
+      // v4: whale breaching at sunset + ALL 10 shards — EMBER MASTER
+      // badge on the end screen (score breakdown names it).
+      state.whale.active = true; state.whale.timer = 5; state.whale.arc = 0.6;
+      for (let i = 0; i < 10; i++) state.shards[i] = true;
+      state.events.push('★ EMBER MASTER — all 10 Ember Shards collected!');
+      state.message = 'The sun set over the archipelago. Score kept: 2140. ★ EMBER MASTER!';
     }
   }
   applyShot();
@@ -367,6 +381,95 @@
     }
   }
 
+  // v4: Ember Whale — a colossal glowing ember-whale breaching across
+  // the sky. Drawn in screen space at its projected position: a big flat
+  // gold-orange body, tail flukes, glowing belly, dorsal fin, ember
+  // trail behind it, and the golden wake-ring the pilot flies through
+  // for +50. Flat fills only, to keep screenshot PNGs small.
+  function buildWhale() {
+    if (!C.whaleActive(state)) return;
+    const wp = C.whalePos(state);
+    const pr = project(wp.x, wp.y, wp.z);
+    if (!pr) return;
+    const scale = Math.max(0.25, 420 / pr.d); // whale ~90m long on screen
+    const bx = pr.x, by = pr.y;
+    // Ember trail: fading gold dots along the arc behind the whale.
+    for (let k = 1; k <= 8; k++) {
+      const a = Math.max(0, state.whale.arc - 0.03 * k);
+      const tx = -1100 + a * 2200, ty = 280 + Math.sin(a * Math.PI) * 160;
+      const tp = project(tx, ty, -200);
+      if (!tp) continue;
+      ctx.save(); ctx.globalAlpha = Math.max(0.05, 0.75 - k * 0.08); ctx.fillStyle = '#ffb347';
+      ctx.beginPath(); ctx.arc(tp.x, tp.y, Math.max(2, 9 * scale * (1 - k * 0.09)), 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+    ctx.save();
+    // Tail flukes (behind the body, to the west).
+    ctx.fillStyle = '#c94b2e';
+    ctx.beginPath();
+    ctx.moveTo(bx - 95 * scale, by); ctx.lineTo(bx - 150 * scale, by - 42 * scale);
+    ctx.lineTo(bx - 132 * scale, by + 6 * scale); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(bx - 95 * scale, by); ctx.lineTo(bx - 150 * scale, by + 42 * scale);
+    ctx.lineTo(bx - 132 * scale, by - 6 * scale); ctx.closePath(); ctx.fill();
+    // Body: big gold-orange ellipse + glowing belly + dorsal fin.
+    ctx.fillStyle = '#ff8c42';
+    ctx.beginPath(); ctx.ellipse(bx, by, 105 * scale, 34 * scale, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd23e';
+    ctx.beginPath(); ctx.ellipse(bx + 8 * scale, by + 10 * scale, 78 * scale, 18 * scale, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8542f';
+    ctx.beginPath(); ctx.moveTo(bx - 10 * scale, by - 32 * scale);
+    ctx.lineTo(bx + 26 * scale, by - 30 * scale); ctx.lineTo(bx + 6 * scale, by - 58 * scale);
+    ctx.closePath(); ctx.fill();
+    // Eye + ember spots along the flank.
+    ctx.fillStyle = '#1a0a10';
+    ctx.beginPath(); ctx.arc(bx + 78 * scale, by - 8 * scale, 5 * scale, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff3c4';
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath();
+      ctx.arc(bx + (Math.sin(i * 7.3) * 70) * scale, by + (Math.cos(i * 5.1) * 18) * scale, 3.5 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    // Golden wake-ring trailing the whale — fly through it for +50.
+    const wk = wp.wake;
+    const wr = project(wk.x, wk.y, wk.z);
+    if (wr) {
+      const rPx = Math.max(8, (55 * FOCAL) / wr.d);
+      ctx.save();
+      ctx.strokeStyle = '#ffd23e'; ctx.globalAlpha = 0.95; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.arc(wr.x, wr.y, rPx, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 0.3; ctx.lineWidth = 20;
+      ctx.beginPath(); ctx.arc(wr.x, wr.y, rPx, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#ffe98a'; ctx.globalAlpha = 0.95;
+      ctx.font = 'bold ' + Math.max(13, Math.round(rPx * 0.45)) + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🐋 WAKE +50', wr.x, wr.y - rPx - 12);
+      ctx.restore();
+    }
+  }
+
+  // v4: Ember Shards — 10 glowing diamonds strung along the route.
+  // Uncollected shards sparkle gold with a soft halo; collected ones vanish.
+  function buildShards() {
+    for (let i = 0; i < C.SHARDS.length; i++) {
+      if (state.shards && state.shards[i]) continue;
+      const s = C.SHARDS[i];
+      const pr = project(s.x, s.y, s.z);
+      if (!pr) continue;
+      const r = Math.max(5, (10 * FOCAL) / pr.d);
+      ctx.save();
+      ctx.translate(pr.x, pr.y);
+      ctx.fillStyle = 'rgba(255,210,62,0.35)';
+      ctx.beginPath(); ctx.arc(0, 0, r * 2.1, 0, Math.PI * 2); ctx.fill();
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#ffd23e';
+      ctx.fillRect(-r * 0.7, -r * 0.7, r * 1.4, r * 1.4);
+      ctx.fillStyle = '#fff3c4';
+      ctx.fillRect(-r * 0.3, -r * 0.3, r * 0.6, r * 0.6);
+      ctx.restore();
+    }
+  }
+
   // Low-poly courier plane, built from triangles in local space.
   function buildPlane() {
     const p = state.plane;
@@ -444,6 +547,10 @@
       ctx.fillStyle = 'rgba(255,140,50,0.30)'; ctx.fillRect(bandX - 260, 0, 260, H);
       ctx.fillStyle = 'rgba(255,190,90,0.45)'; ctx.fillRect(bandX - 40, 0, 40, H);
     }
+    // v4: Ember Whale sky — flat gold wash while the whale breaches.
+    if (C.whaleActive(state)) {
+      ctx.fillStyle = 'rgba(255,190,70,0.16)'; ctx.fillRect(0, 0, W, H);
+    }
   }
 
   // v2: wind streaks / speed lines at high speed — short white-gold
@@ -517,6 +624,9 @@
     el('hud-combo').textContent = state.combo > 1 ? 'COMBO x' + state.combo : '';
     // v3: Delivery Streak — big multiplier next to the score.
     el('hud-streak').textContent = 'STREAK x' + C.streakMult(state);
+    // v4: Ember Shards counter.
+    el('hud-shards').textContent = '◆ SHARDS ' + C.shardsTaken(state) + '/10' +
+      (C.emberMaster(state) ? '  ★ EMBER MASTER' : '');
     // v2: Harbor Rank + Sunset Flare banner.
     const rank = C.harborRank(state);
     el('hud-rank').textContent = rank;
@@ -537,6 +647,14 @@
       if (galeOn) gbanner.textContent = '🌪 EMBER GALE — HOLD YOUR LINE!  ' +
         Math.ceil(state.gale.timer) + 's 🌪';
     }
+    // v4: Ember Whale banner — gold warning under the gale banner.
+    const whaleOn = C.whaleActive(state);
+    const wbanner = el('whale-banner');
+    if (wbanner) {
+      wbanner.classList.toggle('hidden', !whaleOn || state.phase === 'title');
+      if (whaleOn) wbanner.textContent = '🐋 EMBER WHALE — FLY THROUGH ITS GOLDEN WAKE! +50  ' +
+        Math.ceil(state.whale.timer) + 's 🐋';
+    }
     el('hud-wind').textContent = 'Wind ' + Math.round(Math.hypot(state.wind.x, state.wind.z) * 1.94) + ' kt' +
       (state.inAsh ? '  ⚠ ASH WALL!' : '') + (flareOn ? '  ☀ FLARE x2' : '') +
       (galeOn ? '  🌪 GALE!' : '');
@@ -545,7 +663,8 @@
     el('hud-contract').textContent = c ? '▸ ' + c.name + ' → ' + c.label : 'All contracts delivered!';
     el('hud-wind').textContent = 'Wind ' + Math.round(Math.hypot(state.wind.x, state.wind.z) * 1.94) + ' kt' +
       (state.inAsh ? '  ⚠ ASH WALL!' : '') + (C.flareActive(state) ? '  ☀ FLARE x2' : '') +
-      (C.galeActive(state) ? '  🌪 GALE!' : '');
+      (C.galeActive(state) ? '  🌪 GALE!' : '') + (whaleOn ? '  🐋 WHALE!' : '') +
+      (state.whale.boostTimer > 0 ? '  ⚡ BOOST!' : '');
     el('hud-wind').className = state.inAsh ? 'warn' : '';
     el('hud-msg').textContent = state.message;
     el('hud-sunset').style.width = (C.sunsetProgress(state) * 100) + '%';
@@ -641,6 +760,8 @@
     buildTerrain();
     buildAshWall();
     buildBeaconSpire(); // v3: lighthouse + rotating beam, every frame
+    buildWhale(); // v4: ember-whale breach + golden wake-ring
+    buildShards(); // v4: glowing shard diamonds along the route
     buildDropStrips();
     drawTris();
     drawClouds();
